@@ -7,7 +7,7 @@
 //   residente1@portero.local   Titular del 1° A
 //   residente2@portero.local   Titular del 2° B
 
-import { PrismaClient, Role, DisplayMode, MemberRole } from '@prisma/client';
+import { CallType, DisplayMode, MemberRole, PrismaClient, Role, VisitStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -72,6 +72,40 @@ async function main() {
       update: {},
       create: { unitId: unit.id, userId: user.id, role: MemberRole.TITULAR },
     });
+  }
+
+  // Visitas de ejemplo de los últimos 14 días (para historial y métricas), solo si no hay ninguna
+  if ((await prisma.visit.count({ where: { buildingId: building.id } })) === 0) {
+    const device = await prisma.device.upsert({
+      where: { id: 'seed-device-0001' },
+      update: {},
+      create: { id: 'seed-device-0001', userAgent: 'seed' },
+    });
+    const units = await prisma.unit.findMany({ where: { buildingId: building.id } });
+    const statuses: VisitStatus[] = ['ANSWERED', 'ANSWERED', 'ANSWERED', 'MISSED', 'MISSED', 'REJECTED', 'CANCELLED'];
+    const types: CallType[] = ['VOICE', 'VIDEO', 'VIDEO', 'RING'];
+    let n = 0;
+    for (let d = 13; d >= 0; d--) {
+      const perDay = 1 + ((d * 7) % 5);
+      for (let i = 0; i < perDay; i++, n++) {
+        const startedAt = new Date(Date.now() - d * 86_400_000 - (i * 2 + 1) * 3_600_000);
+        const status = statuses[n % statuses.length];
+        await prisma.visit.create({
+          data: {
+            buildingId: building.id,
+            unitId: units[n % units.length].id,
+            deviceId: device.id,
+            type: types[n % types.length],
+            status,
+            startedAt,
+            answeredAt: status === 'ANSWERED' ? new Date(startedAt.getTime() + 8_000) : null,
+            endedAt: new Date(startedAt.getTime() + 60_000),
+            distanceMeters: 5 + (n % 30),
+            doorOpened: status === 'ANSWERED' && n % 2 === 0,
+          },
+        });
+      }
+    }
   }
 
   console.log(`Seed listo. Contraseña de todos los usuarios de prueba: ${TEST_PASSWORD}`);
