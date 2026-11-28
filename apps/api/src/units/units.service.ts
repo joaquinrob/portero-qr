@@ -77,9 +77,19 @@ export class UnitsService {
     }
   }
 
+  /** Borra la unidad. Los residentes que se quedan sin ninguna unidad pierden el acceso. */
   async remove(buildingId: string, id: string) {
     await this.findOwned(buildingId, id);
-    await this.prisma.unit.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      const members = await tx.unitMember.findMany({ where: { unitId: id }, select: { userId: true } });
+      await tx.unit.delete({ where: { id } });
+      const userIds = members.map((m) => m.userId);
+      await tx.user.updateMany({
+        where: { id: { in: userIds }, memberships: { none: {} } },
+        data: { active: false },
+      });
+      await tx.pushSubscription.deleteMany({ where: { userId: { in: userIds }, user: { active: false } } });
+    });
     return { ok: true };
   }
 
