@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AnnouncementsModule } from './announcements/announcements.module';
 import { AuthModule } from './auth/auth.module';
 import { BuildingsModule } from './buildings/buildings.module';
 import { HealthController } from './health.controller';
@@ -17,6 +18,7 @@ import { UnitsModule } from './units/units.module';
     InvitationsModule,
     BuildingsModule,
     UnitsModule,
+    AnnouncementsModule,
   ],
   controllers: [HealthController],
 })
