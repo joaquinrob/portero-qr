@@ -1,0 +1,41 @@
+# Servicios para desarrollo local. La API y la web se corren con `pnpm dev`.
+#   docker compose up -d
+#   Postgres  → localhost:5432
+#   Mailpit   → http://localhost:8025 (bandeja de correos de prueba), SMTP en 1025
+#   Mosquitto → localhost:1883 (MQTT para la cerradura)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: portero
+      POSTGRES_PASSWORD: portero
+      POSTGRES_DB: portero
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portero -d portero"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+volumes:
+  pgdata:
