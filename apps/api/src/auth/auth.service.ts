@@ -39,7 +39,10 @@ export class AuthService {
   }
 
   async login(email: string, password: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { building: { select: { active: true } } },
+    });
     // Se compara siempre (aunque no exista) para no revelar por tiempo qué correos están registrados.
     const hash = user?.passwordHash ?? DUMMY_HASH;
     const ok = await bcrypt.compare(password, hash);
@@ -48,6 +51,9 @@ export class AuthService {
       throw new UnauthorizedException('Correo o contraseña incorrectos');
     }
     if (!user.active) throw new UnauthorizedException('La cuenta está desactivada');
+    if (user.building && !user.building.active) {
+      throw new UnauthorizedException('El edificio está dado de baja en la plataforma');
+    }
 
     const updated = await this.prisma.user.update({
       where: { id: user.id },
