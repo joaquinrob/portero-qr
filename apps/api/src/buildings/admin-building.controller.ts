@@ -4,7 +4,7 @@ import { AuthUser, CurrentUser, Roles } from '../auth/decorators';
 import { requireBuilding } from '../common/building-scope';
 import { PrismaService } from '../prisma/prisma.service';
 import { BuildingsService } from './buildings.service';
-import { UpdateBuildingDto, UpdateLocationDto } from './dto';
+import { UpdateBuildingDto, UpdateLocationDto, UpdateLockDto } from './dto';
 import { QrService } from './qr.service';
 
 @Roles(Role.BUILDING_ADMIN)
@@ -40,6 +40,16 @@ export class AdminBuildingController {
   @HttpCode(200)
   regenerateQr(@CurrentUser() user: AuthUser) {
     return this.qrService.regenerate(requireBuilding(user));
+  }
+
+  /** Configuración de la cerradura eléctrica (apertura remota por MQTT). */
+  @Patch('lock')
+  updateLock(@CurrentUser() user: AuthUser, @Body() dto: UpdateLockDto) {
+    return this.buildings.update(requireBuilding(user), {
+      lockType: dto.lockType,
+      lockOpenSeconds: dto.lockOpenSeconds,
+      mqttTopic: dto.mqttTopic?.trim() || null,
+    });
   }
 
   /** Ubicación del edificio y radio dentro del cual se permite llamar. */
