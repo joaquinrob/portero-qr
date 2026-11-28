@@ -16,7 +16,7 @@ const TEST_PASSWORD = 'Portero2026!';
 async function upsertUser(email: string, name: string, role: Role, buildingId: string | null, hash: string) {
   return prisma.user.upsert({
     where: { email },
-    update: { name, role, buildingId },
+    update: { name, role, buildingId, passwordHash: hash, active: true },
     create: { email, name, role, buildingId, passwordHash: hash },
   });
 }
