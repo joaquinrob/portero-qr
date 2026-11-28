@@ -1,0 +1,371 @@
+// Esquema de datos del Portero virtual con QR · Grupo 26
+// Fuente de verdad del modelo. Cualquier cambio se avisa al grupo y se actualiza CONTRATO.md.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum Role {
+  SYSTEM_ADMIN   // Administrador del sistema
+  BUILDING_ADMIN // Administración del edificio
+  RESIDENT       // Residente
+}
+
+enum MemberRole {
+  TITULAR
+  CONVIVIENTE
+}
+
+enum DisplayMode {
+  NAME      // Muestra el nombre del residente
+  ALIAS     // Muestra un alias elegido
+  UNIT_ONLY // Solo la unidad (ej. "3° B")
+}
+
+enum CallType {
+  VOICE
+  VIDEO
+  RING // Timbre con aviso de texto, sin llamada
+}
+
+enum VisitStatus {
+  RINGING
+  ANSWERED
+  MISSED
+  REJECTED
+  CANCELLED
+}
+
+enum MessageKind {
+  QUICK_REPLY  // Residente → visitante: "ya bajo", "dejalo en la puerta"...
+  LEFT_MESSAGE // Visitante → residente cuando no atienden
+  RING_TEXT    // Texto que acompaña un timbre
+}
+
+enum MessageSender {
+  VISITOR
+  RESIDENT
+}
+
+enum LockType {
+  NONE
+  MQTT_RELAY // ESP32 + relé por MQTT (o simulador)
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+enum DoorOpenSource {
+  RESIDENT_CALL // Desde una llamada en curso
+  RESIDENT_APP  // Botón en la app sin llamada
+  GUEST_PASS
+  ADMIN
+}
+
+// ─────────────────────────── Módulo 01 · Acceso ───────────────────────────
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String?   // null hasta que acepta la invitación
+  name         String
+  role         Role
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // BUILDING_ADMIN y RESIDENT pertenecen a un edificio. SYSTEM_ADMIN no.
+  buildingId String?
+  building   Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+
+  memberships         UnitMember[]
+  passwordResets      PasswordResetToken[]
+  invitationsSent     Invitation[]         @relation("InvitedBy")
+  pushSubscriptions   PushSubscription[]
+  announcements       Announcement[]
+  guestPassesCreated  GuestPass[]
+  visitsAnswered      Visit[]              @relation("AnsweredBy")
+  doorOpenEvents      DoorOpenEvent[]
+  deviceBlocksCreated DeviceBlock[]
+  reportsCreated      AbuseReport[]        @relation("ReportedBy")
+  reportsReviewed     AbuseReport[]        @relation("ReviewedBy")
+
+  @@index([buildingId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // sha256 del token que viaja por correo
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  email       String
+  name        String
+  role        Role      // BUILDING_ADMIN o RESIDENT
+  memberRole  MemberRole? // si es residente: TITULAR o CONVIVIENTE
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  buildingId  String
+  building    Building  @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  unitId      String?
+  unit        Unit?     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  invitedById String?
+  invitedBy   User?     @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([email])
+}
+
+// ─────────────────────────── Módulo 07 · Edificio ───────────────────────────
+
+model Building {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Ubicación y radio permitido para llamar
+  latitude     Float?
+  longitude    Float?
+  radiusMeters Int    @default(50)
+
+  // Cartel QR: el token se firma con HMAC sobre (id, qrVersion).
+  // Regenerar incrementa qrVersion y anula todos los carteles anteriores.
+  qrVersion       Int      @default(1)
+  qrRegeneratedAt DateTime @default(now())
+
+  // Cerradura
+  lockType        LockType @default(NONE)
+  lockOpenSeconds Int      @default(5)
+  mqttTopic       String?  // por defecto: portero/edificio/{id}/cerradura
+
+  // Límites anti-abuso (Módulo 08)
+  callLimitPerHour Int @default(5)
+
+  users         User[]
+  units         Unit[]
+  invitations   Invitation[]
+  announcements Announcement[]
+  visits        Visit[]
+  deviceBlocks  DeviceBlock[]
+  reports       AbuseReport[]
+  doorEvents    DoorOpenEvent[]
+}
+
+model Unit {
+  id         String   @id @default(cuid())
+  buildingId String
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floor      String   // "PB", "1", "2"...
+  number     String   // "A", "B", "3"...
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Módulo 04 · Cómo aparece en el listado
+  displayMode DisplayMode @default(UNIT_ONLY)
+  displayName String?
+  alias       String?
+
+  // Módulo 04 · No molestar (hora local "HH:mm")
+  dndEnabled Boolean @default(false)
+  dndStart   String?
+  dndEnd     String?
+
+  members     UnitMember[]
+  invitations Invitation[]
+  visits      Visit[]
+  messages    Message[]
+  guestPasses GuestPass[]
+
+  @@unique([buildingId, floor, number])
+}
+
+model UnitMember {
+  id        String     @id @default(cuid())
+  unitId    String
+  unit      Unit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      MemberRole @default(TITULAR)
+  createdAt DateTime   @default(now())
+
+  @@unique([unitId, userId])
+}
+
+model Announcement {
+  id         String   @id @default(cuid())
+  buildingId String
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  title      String
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([buildingId, createdAt])
+}
+
+// ─────────────────────── Módulos 02/03 · Portero y llamadas ───────────────────────
+
+// Dispositivo del visitante: id generado en el navegador y guardado en localStorage.
+model Device {
+  id         String   @id // uuid generado por el cliente
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  visits  Visit[]
+  blocks  DeviceBlock[]
+  reports AbuseReport[]
+}
+
+model Visit {
+  id         String      @id @default(cuid())
+  buildingId String
+  building   Building    @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  unitId     String
+  unit       Unit        @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  deviceId   String
+  device     Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  type       CallType
+  status     VisitStatus @default(RINGING)
+
+  // Ubicación con la que se validó la llamada
+  latitude       Float?
+  longitude      Float?
+  distanceMeters Float?
+
+  startedAt    DateTime  @default(now())
+  answeredAt   DateTime?
+  endedAt      DateTime?
+  answeredById String?
+  answeredBy   User?     @relation("AnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+  doorOpened   Boolean   @default(false)
+
+  messages   Message[]
+  reports    AbuseReport[]
+  doorEvents DoorOpenEvent[]
+
+  @@index([buildingId, startedAt])
+  @@index([unitId, startedAt])
+  @@index([deviceId, startedAt])
+}
+
+model Message {
+  id        String        @id @default(cuid())
+  unitId    String
+  unit      Unit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  visitId   String?
+  visit     Visit?        @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  kind      MessageKind
+  sender    MessageSender
+  text      String
+  readAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([unitId, createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+model DoorOpenEvent {
+  id         String         @id @default(cuid())
+  buildingId String
+  building   Building       @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  visitId    String?
+  visit      Visit?         @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  source     DoorOpenSource
+  confirmed  Boolean        @default(false) // true cuando la cerradura responde por MQTT
+  createdAt  DateTime       @default(now())
+
+  @@index([buildingId, createdAt])
+}
+
+// ─────────────────────────── Módulo 05 · Invitados ───────────────────────────
+
+model GuestPass {
+  id          String    @id @default(cuid())
+  unitId      String
+  unit        Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  guestName   String
+  code        String    @unique // código corto que se comparte con el invitado
+  validFrom   DateTime
+  validTo     DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([unitId, validFrom])
+}
+
+// ─────────────────────────── Módulo 08 · Seguridad ───────────────────────────
+
+model DeviceBlock {
+  id          String    @id @default(cuid())
+  deviceId    String
+  device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  buildingId  String
+  building    Building  @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  reason      String
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime? // null = permanente
+  liftedAt    DateTime?
+
+  @@index([deviceId, buildingId])
+}
+
+model AbuseReport {
+  id           String       @id @default(cuid())
+  buildingId   String
+  building     Building     @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  deviceId     String?
+  device       Device?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  visitId      String?
+  visit        Visit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  reportedById String?
+  reportedBy   User?        @relation("ReportedBy", fields: [reportedById], references: [id], onDelete: SetNull)
+  reason       String
+  status       ReportStatus @default(OPEN)
+  reviewedById String?
+  reviewedBy   User?        @relation("ReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  @@index([buildingId, status])
+}
