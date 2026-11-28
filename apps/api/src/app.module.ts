@@ -6,6 +6,7 @@ import { HealthController } from './health.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailModule } from './mail/mail.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { UnitsModule } from './units/units.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
     InvitationsModule,
     BuildingsModule,
+    UnitsModule,
   ],
   controllers: [HealthController],
 })
