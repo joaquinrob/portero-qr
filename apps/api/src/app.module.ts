@@ -6,6 +6,7 @@ import { BuildingsModule } from './buildings/buildings.module';
 import { HealthController } from './health.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailModule } from './mail/mail.module';
+import { PlatformModule } from './platform/platform.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UnitsModule } from './units/units.module';
 
@@ -19,6 +20,7 @@ import { UnitsModule } from './units/units.module';
     BuildingsModule,
     UnitsModule,
     AnnouncementsModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
 })
