@@ -38,15 +38,25 @@ docker-compose.prod.yml   VPS (Caddy con HTTPS, api, web, postgres, respaldo dia
 - **Visitante**: `POST /api/public/validate` devuelve un `visitorToken` (JWT, 15 min) con payload
   `{ sub: deviceId, kind: "visitor", buildingId }`. Se usa en los endpoints `/public/*` y en Socket.IO.
 
-En la API:
+En la API los guards son **globales**: toda ruta exige login salvo que tenga `@Public()`.
 
 ```ts
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.BUILDING_ADMIN)
-someHandler(@CurrentUser() user: AuthUser) {}   // AuthUser = { id, role, buildingId }
+@Roles(Role.BUILDING_ADMIN)                       // solo ese perfil
+someHandler(@CurrentUser() user: AuthUser) {}     // AuthUser = { id, role, buildingId }
+
+@AllowVisitor()                                   // acepta el visitorToken
+visitorHandler(@CurrentVisitor() v: AuthVisitor) {} // AuthVisitor = { deviceId, buildingId }
+
+@Public()                                         // sin login
 ```
 
-`JwtAuthGuard`, `RolesGuard`, `@Roles()`, `@CurrentUser()` y `@Public()` viven en `apps/api/src/auth/`.
+Todo vive en `apps/api/src/auth/decorators.ts`. Para el edificio del usuario usar
+`requireBuilding(user)` de `apps/api/src/common/building-scope.ts`.
+El guard relee el usuario de la base en cada request: una cuenta desactivada o de un edificio
+dado de baja queda afuera al instante.
+
+Para crear un visitorToken (Módulo 02): `jwt.signAsync({ sub: deviceId, kind: 'visitor', buildingId }, { expiresIn: '15m' })`
+con el `JwtService` global.
 
 ## 4. Formato de respuestas y errores
 
@@ -115,7 +125,12 @@ Leyenda de dueño: **J** = Joaquín, **JM** = Juan Manuel, **O** = Owen.
 | POST | `/platform/buildings/:id/admins` | `{ email, name }` → invita otro administrador |
 | GET | `/platform/users?q=&role=&page=` | paginado |
 | PATCH | `/platform/users/:id` | `{ role?, active?, name? }` |
-| GET | `/platform/metrics?from=&to=` | → totales y por edificio: llamadas, atendidas, perdidas, aperturas |
+| GET | `/platform/metrics?from=&to=` | → `{ totals, perBuilding, daily }`: llamadas, atendidas, perdidas, aperturas |
+| POST | `/platform/invitations/:id/resend` | reenvía invitación de administración |
+| DELETE | `/platform/invitations/:id` | anula invitación de administración |
+
+Las invitaciones se crean siempre con `InvitationsService.create()` (global, en `apps/api/src/invitations/`).
+El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CONVIVIENTE`.
 
 ### Portero · Módulo 02 (O) — visitante
 | Método | Ruta | Cuerpo → Respuesta |
@@ -176,7 +191,6 @@ Leyenda de dueño: **J** = Joaquín, **JM** = Juan Manuel, **O** = Owen.
 | `message:left` | server → `unit:{id}` | `Message` |
 | `door:open` | residente → server | `{ visitId }` |
 | `door:opened` | server → `visit:{id}` | `{ visitId, confirmed }` |
-| `announcement:new` | server → `building:{id}` | `Announcement` (lo emite el Módulo 07) |
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
 
@@ -212,4 +226,15 @@ Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa 
 ## 11. Usuarios de prueba (`pnpm --filter api db:seed`)
 
 Ver `apps/api/prisma/seed.ts`. Crea un administrador del sistema, un edificio de ejemplo en Bahía Blanca
-con su administración, unidades de PB a 3° (A y B) y dos residentes. Las contraseñas de prueba están en ese archivo.
+con su administración, unidades de PB a 3° (A y B), dos residentes y visitas de ejemplo de los últimos
+14 días. Las contraseñas de prueba están en ese archivo.
+
+## 12. Web: piezas compartidas
+
+- `api(path, { method, body })` en `apps/web/src/lib/api.ts`: agrega el token y tira `ApiError` con el mensaje de Nest.
+- `useSession()` / `useRequireRole('RESIDENT')` en `apps/web/src/lib/session.tsx`.
+- `useApi<T>(path)` en `apps/web/src/lib/useApi.ts`: GET con `data`, `error`, `reload`.
+- `Shell`, `PageHead`, `Modal` en `apps/web/src/components/Shell.tsx`; estilos en `globals.css`
+  (`.card`, `.btn primary`, `.stack`, `.row`, `.badge ok|warn|danger`, tablas).
+- Rutas ya tomadas: `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion/[token]`, `/admin/*`, `/plataforma/*`.
+  `/residente` es un inicio provisorio para que Owen lo complete. El portero del visitante va en `/q/[token]`.
