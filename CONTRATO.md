@@ -1,0 +1,240 @@
+# CONTRATO · Portero virtual con QR (Grupo 26)
+
+> Pegar este archivo **y** `apps/api/prisma/schema.prisma` al inicio de cada conversación con la IA.
+> Si algo de acá cambia, se avisa al grupo y se actualiza en `dev` antes de seguir.
+
+## 1. Estructura del repo
+
+```
+apps/
+  api/   NestJS + Prisma (puerto 4000, prefijo /api)
+  web/   Next.js App Router + PWA (puerto 3000)
+infra/   Caddy, Mosquitto, scripts de respaldo
+docker-compose.yml        desarrollo (Postgres, Mailpit, Mosquitto)
+docker-compose.prod.yml   VPS (Caddy con HTTPS, api, web, postgres, respaldo diario)
+```
+
+- Gestor de paquetes: **pnpm** (workspace). Nada de npm/yarn.
+- Idioma: código en inglés (nombres de variables, modelos), textos de la interfaz en español.
+- Fechas: siempre ISO 8601 en UTC en la API. La web las muestra en `America/Argentina/Buenos_Aires`.
+
+## 2. Perfiles (`Role`)
+
+| Role | Quién | Entra con |
+| --- | --- | --- |
+| `SYSTEM_ADMIN` | Administrador del sistema | email + contraseña |
+| `BUILDING_ADMIN` | Administración de un edificio (`user.buildingId`) | email + contraseña |
+| `RESIDENT` | Residente, miembro de una unidad (`UnitMember`) | email + contraseña |
+| *(visitante)* | Sin cuenta. Se identifica con `deviceId` + `visitorToken` | QR + ubicación |
+
+## 3. Autenticación
+
+- Login → `{ accessToken, user }`. JWT HS256 firmado con `JWT_SECRET`, vence en `JWT_EXPIRES_IN` (por defecto `7d`).
+- Payload del JWT de usuario: `{ sub: userId, role, buildingId | null }`.
+- La web guarda el token en `localStorage` (`portero.token`) y lo manda en `Authorization: Bearer <token>`.
+- Contraseñas con **bcrypt** (10 rondas). Mínimo 8 caracteres.
+- Tokens de invitación y recuperación: 32 bytes aleatorios en base64url; en la base se guarda solo el **sha256**.
+  Invitación vence a los 7 días, recuperación a los 60 minutos.
+- **Visitante**: `POST /api/public/validate` devuelve un `visitorToken` (JWT, 15 min) con payload
+  `{ sub: deviceId, kind: "visitor", buildingId }`. Se usa en los endpoints `/public/*` y en Socket.IO.
+
+En la API los guards son **globales**: toda ruta exige login salvo que tenga `@Public()`.
+
+```ts
+@Roles(Role.BUILDING_ADMIN)                       // solo ese perfil
+someHandler(@CurrentUser() user: AuthUser) {}     // AuthUser = { id, role, buildingId }
+
+@AllowVisitor()                                   // acepta el visitorToken
+visitorHandler(@CurrentVisitor() v: AuthVisitor) {} // AuthVisitor = { deviceId, buildingId }
+
+@Public()                                         // sin login
+```
+
+Todo vive en `apps/api/src/auth/decorators.ts`. Para el edificio del usuario usar
+`requireBuilding(user)` de `apps/api/src/common/building-scope.ts`.
+El guard relee el usuario de la base en cada request: una cuenta desactivada o de un edificio
+dado de baja queda afuera al instante.
+
+Para crear un visitorToken (Módulo 02): `jwt.signAsync({ sub: deviceId, kind: 'visitor', buildingId }, { expiresIn: '15m' })`
+con el `JwtService` global.
+
+## 4. Formato de respuestas y errores
+
+- Éxito: el objeto o la lista directamente (sin envolver). Listas paginadas: `{ items, total, page, pageSize }`.
+- Error (Nest por defecto): `{ statusCode, message, error }`. `message` en español, apto para mostrar.
+- Validación con `class-validator` en DTOs (`ValidationPipe` global con `whitelist: true`).
+
+## 5. Token del cartel QR (Módulo 07, lo usa el Módulo 02)
+
+```
+token = `${buildingId}.${qrVersion}.${firma}`
+firma = base64url(HMAC_SHA256(QR_SECRET, `${buildingId}.${qrVersion}`)).slice(0, 22)
+URL del cartel = `${PUBLIC_WEB_URL}/q/${token}`
+```
+
+- Regenerar el cartel incrementa `Building.qrVersion` → todos los carteles anteriores dejan de valer.
+- Validar: `QrService.verify(token)` en `apps/api/src/buildings/qr.service.ts` devuelve el `Building` o lanza
+  `UnauthorizedException('El código QR no es válido o fue reemplazado')`. Comparación en tiempo constante.
+
+## 6. Endpoints REST (prefijo `/api`)
+
+Leyenda de dueño: **J** = Joaquín, **JM** = Juan Manuel, **O** = Owen.
+
+### Acceso · Módulo 01 (J)
+| Método | Ruta | Perfil | Cuerpo → Respuesta |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | público | `{ email, password }` → `{ accessToken, user }` |
+| GET | `/auth/me` | logueado | → `user` (+ `building`, `units`) |
+| POST | `/auth/change-password` | logueado | `{ currentPassword, newPassword }` → `{ ok }` |
+| POST | `/auth/forgot-password` | público | `{ email }` → `{ ok }` (siempre ok, no revela si existe) |
+| POST | `/auth/reset-password` | público | `{ token, password }` → `{ ok }` |
+| GET | `/invitations/:token` | público | → `{ email, name, role, building, unit }` |
+| POST | `/invitations/:token/accept` | público | `{ password, name? }` → `{ accessToken, user }` |
+
+### Edificio · Módulo 07 (J) — perfil `BUILDING_ADMIN` (sobre su propio edificio)
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/admin/building` | → `Building` con contadores |
+| PATCH | `/admin/building` | `{ name?, address? }` |
+| PATCH | `/admin/building/location` | `{ latitude, longitude, radiusMeters }` (radio 10–500 m) |
+| PATCH | `/admin/building/lock` | `{ lockType, lockOpenSeconds, mqttTopic? }` |
+| GET | `/admin/building/qr` | → `{ url, token, qrVersion, regeneratedAt, svg }` |
+| POST | `/admin/building/qr/regenerate` | → igual que GET, con versión nueva |
+| GET | `/admin/units?q=` | → `Unit[]` con miembros e invitaciones pendientes |
+| POST | `/admin/units` | `{ floor, number }` |
+| POST | `/admin/units/bulk` | `{ floors: string[], numbers: string[] }` → crea todas las combinaciones |
+| PATCH | `/admin/units/:id` | `{ floor?, number? }` |
+| DELETE | `/admin/units/:id` | |
+| POST | `/admin/units/:id/invitations` | `{ email, name, memberRole }` → `Invitation` (manda correo) |
+| DELETE | `/admin/units/:id/members/:userId` | quita al residente de la unidad |
+| GET | `/admin/invitations` | → pendientes del edificio |
+| POST | `/admin/invitations/:id/resend` | nuevo token y nuevo correo |
+| DELETE | `/admin/invitations/:id` | revoca |
+| GET | `/admin/announcements` | → `Announcement[]` |
+| POST | `/admin/announcements` | `{ title, body, sendEmail? }` |
+| DELETE | `/admin/announcements/:id` | |
+| GET | `/announcements` | perfil `RESIDENT` → comunicados de su edificio |
+
+### Plataforma · Módulo 09 (J) — perfil `SYSTEM_ADMIN`
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/platform/buildings?q=` | → `Building[]` con contadores |
+| POST | `/platform/buildings` | `{ name, address, adminEmail, adminName }` → crea edificio e invita a su administración |
+| GET | `/platform/buildings/:id` | detalle + administradores |
+| PATCH | `/platform/buildings/:id` | `{ name?, address?, active? }` |
+| POST | `/platform/buildings/:id/admins` | `{ email, name }` → invita otro administrador |
+| GET | `/platform/users?q=&role=&page=` | paginado |
+| PATCH | `/platform/users/:id` | `{ role?, active?, name? }` |
+| GET | `/platform/metrics?from=&to=` | → `{ totals, perBuilding, daily }`: llamadas, atendidas, perdidas, aperturas |
+| POST | `/platform/invitations/:id/resend` | reenvía invitación de administración |
+| DELETE | `/platform/invitations/:id` | anula invitación de administración |
+
+Las invitaciones se crean siempre con `InvitationsService.create()` (global, en `apps/api/src/invitations/`).
+El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CONVIVIENTE`.
+
+### Portero · Módulo 02 (O) — visitante
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/public/qr/:token` | → `{ building: { id, name, address, radiusMeters } }` |
+| POST | `/public/validate` | `{ token, deviceId, latitude, longitude }` → `{ visitorToken, building }` o 403 con motivo (`FUERA_DE_RADIO`, `DISPOSITIVO_BLOQUEADO`, `LIMITE_DE_LLAMADAS`, `QR_INVALIDO`) |
+| GET | `/public/units?q=` | `visitorToken` → `[{ id, label, displayText, dnd }]` (nunca teléfonos ni emails) |
+| POST | `/public/messages` | `visitorToken`, `{ unitId, visitId?, text }` → mensaje dejado |
+
+### Mi unidad · Invitados · Historial · Módulos 04/05/06 (O) — perfil `RESIDENT`
+| Método | Ruta |
+| --- | --- |
+| GET / PATCH | `/me/unit` (`displayMode`, `displayName`, `alias`, `dndEnabled`, `dndStart`, `dndEnd`) |
+| GET / POST / DELETE | `/me/unit/members` (convivientes; POST invita por correo usando `InvitationsService`) |
+| GET / POST / DELETE | `/me/guest-passes` |
+| GET | `/public/guest-passes/:code` |
+| GET | `/me/visits?status=` · `/me/messages` · PATCH `/me/messages/:id/read` |
+| GET | `/admin/visits?from=&to=&unitId=` (perfil `BUILDING_ADMIN`) |
+
+### Seguridad · Módulo 08 (O)
+| Método | Ruta | Perfil |
+| --- | --- | --- |
+| GET | `/admin/devices/blocked` | `BUILDING_ADMIN` |
+| POST | `/admin/devices/:deviceId/block` `{ reason, expiresAt? }` | `BUILDING_ADMIN` |
+| DELETE | `/admin/devices/:deviceId/block` | `BUILDING_ADMIN` |
+| PATCH | `/admin/building/limits` `{ callLimitPerHour }` | `BUILDING_ADMIN` |
+| POST | `/reports` `{ visitId, reason }` | `RESIDENT` |
+| GET / PATCH | `/platform/reports` · `/platform/reports/:id` `{ status }` | `SYSTEM_ADMIN` |
+
+### Llamadas · Módulo 03 (JM)
+| Método | Ruta | Perfil |
+| --- | --- | --- |
+| GET | `/push/vapid-public-key` | público |
+| POST | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT` |
+| DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
+| GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
+| POST | `/door/open` `{ visitId? }` | `RESIDENT` → publica en MQTT |
+
+## 7. Socket.IO (JM)
+
+- Namespace: `/calls`. Path por defecto (`/socket.io`). En prod pasa por Caddy en el mismo dominio.
+- Conexión: `io('/calls', { auth: { token } })` con el JWT del residente o el `visitorToken`.
+- Salas: `unit:{unitId}` (residentes de la unidad), `visit:{visitId}` (visitante + quien atiende), `building:{buildingId}`.
+
+| Evento | Dirección | Payload |
+| --- | --- | --- |
+| `call:start` | visitante → server | `{ unitId, type: 'VOICE'\|'VIDEO'\|'RING', text? }` → ack `{ visitId }` o `{ error }` |
+| `call:incoming` | server → `unit:{id}` | `{ visitId, unitLabel, type, text?, startedAt }` |
+| `call:accept` | residente → server | `{ visitId }` |
+| `call:accepted` | server → `visit:{id}` | `{ visitId, answeredBy: { name } }` |
+| `call:reject` | residente → server | `{ visitId }` |
+| `call:cancel` | visitante → server | `{ visitId }` |
+| `call:end` | cualquiera → server | `{ visitId }` |
+| `call:ended` | server → `visit:{id}` + `unit:{id}` | `{ visitId, status }` |
+| `webrtc:offer` / `webrtc:answer` | ambos | `{ visitId, sdp }` |
+| `webrtc:ice` | ambos | `{ visitId, candidate }` |
+| `message:quick` | residente → visitante | `{ visitId, text }` |
+| `message:left` | server → `unit:{id}` | `Message` |
+| `door:open` | residente → server | `{ visitId }` |
+| `door:opened` | server → `visit:{id}` | `{ visitId, confirmed }` |
+
+Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
+
+## 8. MQTT (apertura remota, JM)
+
+- Broker: Mosquitto (`MQTT_URL`, por defecto `mqtt://localhost:1883`).
+- Tópico de orden: `Building.mqttTopic` o, si es null, `portero/edificio/{buildingId}/cerradura`.
+  Payload: `{ "cmd": "open", "seconds": lockOpenSeconds, "visitId": "...", "ts": 1732800000000 }`
+- Tópico de confirmación: `{tópico}/estado` → `{ "state": "open" | "closed", "ts": ... }`
+- Solo se permite abrir si `Building.lockType !== 'NONE'`. Cada apertura crea un `DoorOpenEvent`.
+
+## 9. Correo
+
+`MailService.send({ to, subject, html })` en `apps/api/src/mail/`. En desarrollo va a **Mailpit**
+(`http://localhost:8025` para ver los correos). Plantillas en `apps/api/src/mail/templates.ts`.
+
+## 10. Variables de entorno (`apps/api/.env`, ver `.env.example`)
+
+| Variable | Ejemplo |
+| --- | --- |
+| `DATABASE_URL` | `postgresql://portero:portero@localhost:5432/portero` |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | cadena larga / `7d` |
+| `QR_SECRET` | cadena larga, distinta del JWT |
+| `PUBLIC_WEB_URL` | `http://localhost:3000` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | `localhost` / `1025` / / / `Portero QR <no-responder@portero.local>` |
+| `MQTT_URL` | `mqtt://localhost:1883` |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | (JM) |
+| `TURN_URL` / `TURN_SECRET` | (JM) |
+| `CORS_ORIGIN` | `http://localhost:3000` |
+
+Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa el rewrite `/api`).
+
+## 11. Usuarios de prueba (`pnpm --filter api db:seed`)
+
+Ver `apps/api/prisma/seed.ts`. Crea un administrador del sistema, un edificio de ejemplo en Bahía Blanca
+con su administración, unidades de PB a 3° (A y B), dos residentes y visitas de ejemplo de los últimos
+14 días. Las contraseñas de prueba están en ese archivo.
+
+## 12. Web: piezas compartidas
+
+- `api(path, { method, body })` en `apps/web/src/lib/api.ts`: agrega el token y tira `ApiError` con el mensaje de Nest.
+- `useSession()` / `useRequireRole('RESIDENT')` en `apps/web/src/lib/session.tsx`.
+- `useApi<T>(path)` en `apps/web/src/lib/useApi.ts`: GET con `data`, `error`, `reload`.
+- `Shell`, `PageHead`, `Modal` en `apps/web/src/components/Shell.tsx`; estilos en `globals.css`
+  (`.card`, `.btn primary`, `.stack`, `.row`, `.badge ok|warn|danger`, tablas).
+- Rutas ya tomadas: `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion/[token]`, `/admin/*`, `/plataforma/*`.
+  `/residente` es un inicio provisorio para que Owen lo complete. El portero del visitante va en `/q/[token]`.
