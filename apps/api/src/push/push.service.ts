@@ -7,7 +7,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export type PushPayload =
   | { kind: 'call'; visitId: string; unitLabel: string; type: string; text?: string; url: string }
   | { kind: 'call-ended'; visitId: string; status: string }
-  | { kind: 'message'; messageId: string; unitLabel: string; text: string; url: string };
+  | { kind: 'message'; messageId: string; unitLabel: string; text: string; url: string }
+  | { kind: 'guest'; passId: string; guestName: string; unitLabel: string; url: string };
 
 /**
  * Web Push con VAPID (Módulo 03). Avisa al residente aunque tenga la app cerrada.

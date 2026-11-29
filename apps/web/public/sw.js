@@ -1,5 +1,5 @@
 // Service worker de Portero QR. Por ahora solo maneja Web Push (Módulo 03):
-// llamadas entrantes y mensajes dejados aunque la app esté cerrada.
+// llamadas entrantes, mensajes dejados e invitados que llegan, aunque la app esté cerrada.
 // Si se agrega caché offline (PWA), sumarlo acá: el navegador solo registra un service worker por sitio.
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -68,6 +68,15 @@ self.addEventListener('push', (event) => {
         await self.registration.showNotification(`Te dejaron un mensaje · ${data.unitLabel}`, {
           body: data.text,
           tag: `message-${data.messageId}`,
+          data: { url: data.url },
+        });
+      }
+
+      if (data.kind === 'guest') {
+        await self.registration.showNotification(`Llegó tu invitado · ${data.unitLabel}`, {
+          body: `${data.guestName} usó su pase en la entrada`,
+          tag: `guest-${data.passId}`,
+          vibrate: [200, 100, 200],
           data: { url: data.url },
         });
       }
