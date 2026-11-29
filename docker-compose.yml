@@ -2,7 +2,7 @@
 #   docker compose up -d
 #   Postgres  → localhost:5432
 #   Mailpit   → http://localhost:8025 (bandeja de correos de prueba), SMTP en 1025
-#   Mosquitto → localhost:1883 (MQTT para la cerradura)
+#   Mosquitto → localhost:1883 (MQTT para la cerradura) y ws://localhost:9001 (simulador)
 #   coturn    → localhost:3478 (TURN para las llamadas; secreto = TURN_SECRET de apps/api/.env.example)
 
 services:
@@ -35,6 +35,7 @@ services:
     restart: unless-stopped
     ports:
       - "1883:1883"
+      - "9001:9001"   # MQTT sobre WebSocket para el simulador de cerradura
     volumes:
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
