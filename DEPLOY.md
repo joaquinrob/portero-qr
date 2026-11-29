@@ -8,7 +8,8 @@ usa **Caddy**, que saca y renueva el certificado de Let's Encrypt automáticamen
 - VPS con Ubuntu 22.04/24.04, 1 GB de RAM o más (2 GB recomendado para compilar las imágenes).
 - Un dominio o subdominio con un registro **A** apuntando a la IP del VPS (ej. `portero.midominio.com`).
   Sin dominio propio sirve uno gratuito tipo DuckDNS.
-- Puertos **80** y **443** abiertos en el firewall del proveedor.
+- Puertos **80** y **443** abiertos en el firewall del proveedor, y para las llamadas (TURN):
+  **3478** UDP y TCP y el rango **49160–49999** UDP.
 
 ## 2. Preparar el servidor (una sola vez)
 
@@ -21,6 +22,9 @@ sudo usermod -aG docker $USER   # cerrar sesión y volver a entrar
 sudo ufw allow OpenSSH
 sudo ufw allow 80,443/tcp
 sudo ufw allow 443/udp
+# TURN (coturn) para que las llamadas funcionen desde datos móviles
+sudo ufw allow 3478
+sudo ufw allow 49160:49999/udp
 sudo ufw enable
 
 # Código
@@ -41,6 +45,9 @@ nano .env.prod
 - `POSTGRES_PASSWORD`: solo letras y números.
 - `SMTP_*`: un servicio de correo real (Brevo y Mailgun tienen plan gratis; Gmail funciona con
   una *contraseña de aplicación*).
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`: generarlas una vez con `npx web-push generate-vapid-keys`.
+  Si se cambian, cada residente tiene que volver a activar las notificaciones.
+- `TURN_SECRET`: `openssl rand -hex 32`. `TURN_URL` no hace falta: lo arma `docker-compose.prod.yml` con `DOMAIN`.
 
 > **Importante:** si se cambia `QR_SECRET` después de imprimir los carteles, todos los QR dejan de valer.
 

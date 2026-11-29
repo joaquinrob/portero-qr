@@ -34,6 +34,7 @@ services:
       PUBLIC_WEB_URL: https://${DOMAIN}
       CORS_ORIGIN: https://${DOMAIN}
       MQTT_URL: mqtt://mosquitto:1883
+      TURN_URL: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       PORT: "4000"
     depends_on:
       postgres:
@@ -95,8 +96,22 @@ services:
     volumes:
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
-  # TURN (Juan Manuel): agregar acá el servicio coturn con network_mode: host
-  # y los puertos 3478/udp+tcp y el rango de relay abiertos en el firewall.
+  # TURN para las llamadas (Juan Manuel). network_mode: host porque usa un rango grande de puertos UDP.
+  # Firewall: 3478/udp, 3478/tcp y 49160-49999/udp (ver DEPLOY.md).
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # Detecta la IP pública del VPS (necesario si el proveedor hace NAT)
+      DETECT_EXTERNAL_IP: "yes"
+    command:
+      - -c
+      - /etc/coturn/turnserver.conf
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${DOMAIN}
+    volumes:
+      - ./infra/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
 
 volumes:
   pgdata:

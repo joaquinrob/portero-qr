@@ -1,9 +1,13 @@
-// Conexión WebRTC de audio entre visitante y residente. La señalización viaja por Socket.IO.
+// Conexión WebRTC entre visitante y residente. La señalización viaja por Socket.IO.
 //
-// Quién ofrece: el visitante, apenas recibe `call:accepted`. El residente prepara su VoicePeer
+// Quién ofrece: el visitante, apenas recibe `call:accepted`. El residente prepara su MediaPeer
 // ANTES de mandar `call:accept`, así la oferta nunca llega sin alguien escuchando.
+//
+// Videollamada: el visitante manda audio + cámara; el residente manda solo audio
+// (no se le muestra la cara a quien está en la puerta). WebRTC negocia el video como recvonly solo.
 
 import type { Socket } from 'socket.io-client';
+import type { CallType } from './socket';
 
 export type PeerState = RTCPeerConnectionState;
 
@@ -16,20 +20,29 @@ interface Options {
   onState?: (state: PeerState) => void;
 }
 
-export class VoicePeer {
+const FORCE_RELAY_KEY = 'portero.forceRelay';
+
+export class MediaPeer {
   private readonly pc: RTCPeerConnection;
   private readonly pendingIce: RTCIceCandidateInit[] = [];
+  private readonly remote = new MediaStream();
   private closed = false;
 
   constructor(private readonly opts: Options) {
-    this.pc = new RTCPeerConnection({ iceServers: opts.iceServers });
+    this.pc = new RTCPeerConnection({
+      iceServers: opts.iceServers,
+      // Para probar el TURN: localStorage.setItem('portero.forceRelay', '1')
+      iceTransportPolicy: forceRelay() ? 'relay' : 'all',
+    });
     for (const track of opts.localStream.getTracks()) this.pc.addTrack(track, opts.localStream);
 
     this.pc.onicecandidate = (e) => {
       if (e.candidate) this.signal('webrtc:ice', { candidate: e.candidate.toJSON() });
     };
     this.pc.ontrack = (e) => {
-      opts.onRemoteStream(e.streams[0] ?? new MediaStream([e.track]));
+      // Se juntan audio y video en un solo stream (el lado que no manda stream id también funciona)
+      if (!this.remote.getTracks().includes(e.track)) this.remote.addTrack(e.track);
+      opts.onRemoteStream(new MediaStream(this.remote.getTracks()));
     };
     this.pc.onconnectionstatechange = () => opts.onState?.(this.pc.connectionState);
 
@@ -47,6 +60,10 @@ export class VoicePeer {
 
   setMuted(muted: boolean) {
     for (const t of this.opts.localStream.getAudioTracks()) t.enabled = !muted;
+  }
+
+  setCameraOff(off: boolean) {
+    for (const t of this.opts.localStream.getVideoTracks()) t.enabled = !off;
   }
 
   close() {
@@ -98,24 +115,42 @@ export class VoicePeer {
   }
 }
 
-/** Pide el micrófono con cancelación de eco (clave en altavoz de celular). */
-export async function getMicrophone(): Promise<MediaStream> {
+function forceRelay() {
+  try {
+    return localStorage.getItem(FORCE_RELAY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Micrófono (y cámara frontal si es videollamada) con cancelación de eco,
+ * clave para hablar en altavoz desde el celular.
+ */
+export async function getLocalMedia(type: CallType | 'AUDIO'): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Este navegador no permite usar el micrófono (hace falta HTTPS)');
   }
+  const video = type === 'VIDEO';
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: false,
+      video: video ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } : false,
     });
   } catch (err) {
     const name = (err as DOMException).name;
-    if (name === 'NotAllowedError') throw new Error('Tenés que permitir el uso del micrófono');
-    if (name === 'NotFoundError') throw new Error('No se encontró un micrófono');
-    throw new Error('No se pudo acceder al micrófono');
+    const what = video ? 'la cámara y el micrófono' : 'el micrófono';
+    if (name === 'NotAllowedError') throw new Error(`Tenés que permitir el uso de ${what}`);
+    if (name === 'NotFoundError') throw new Error(video ? 'No se encontró una cámara' : 'No se encontró un micrófono');
+    if (name === 'NotReadableError') throw new Error(`Otra aplicación está usando ${what}`);
+    throw new Error(`No se pudo acceder a ${what}`);
   }
 }
 
 export function stopStream(stream: MediaStream | null | undefined) {
   stream?.getTracks().forEach((t) => t.stop());
+}
+
+export function hasVideo(stream: MediaStream | null | undefined) {
+  return !!stream?.getVideoTracks().length;
 }

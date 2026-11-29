@@ -8,10 +8,11 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import { CallType, MessageKind, MessageSender, VisitStatus } from '@prisma/client';
+import { CallType, Message, MessageKind, MessageSender, VisitStatus } from '@prisma/client';
 import type { Namespace, Socket } from 'socket.io';
 import { unitLabel } from '../common/unit-label';
 import { PrismaService } from '../prisma/prisma.service';
+import { PushService } from '../push/push.service';
 import { SocketAuthService, SocketPeer } from './socket-auth.service';
 
 /** Si nadie atiende en este tiempo, la visita queda MISSED (CONTRATO.md §7). */
@@ -25,11 +26,21 @@ interface LiveCall {
   buildingId: string;
   unitId: string;
   type: CallType;
+  /** Lo que se manda en `call:incoming` (también a quien se conecta mientras suena). */
+  incoming: IncomingPayload;
   visitorSocketId: string;
   residentSocketId?: string;
   /** Un residente está atendiendo: el timeout y el rechazo ya no la cierran. */
   claimed?: boolean;
   timer?: NodeJS.Timeout;
+}
+
+interface IncomingPayload {
+  visitId: string;
+  unitLabel: string;
+  type: CallType;
+  text?: string;
+  startedAt: string;
 }
 
 type Ack<T = { ok: true }> = T | { error: string };
@@ -94,6 +105,7 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: SocketAuthService,
+    private readonly push: PushService,
   ) {}
 
   /** Al arrancar no hay llamadas vivas: cierra las que quedaron abiertas si la API se reinició. */
@@ -125,6 +137,12 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         for (const unitId of peer.unitIds) socket.join(room.unit(unitId));
       }
       socket.emit('ready', { kind: peer.kind });
+      // Si abrió la app desde la notificación, la llamada todavía puede estar sonando
+      if (peer.kind === 'resident') {
+        for (const call of this.calls.values()) {
+          if (!call.claimed && peer.unitIds.includes(call.unitId)) socket.emit('call:incoming', call.incoming);
+        }
+      }
     } catch (err) {
       socket.emit('auth:error', { message: (err as Error).message });
       socket.disconnect(true);
@@ -186,11 +204,19 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         });
       }
 
+      const incoming: IncomingPayload = {
+        visitId: visit.id,
+        unitLabel: unitLabel(unit),
+        type: visit.type,
+        text: ringText,
+        startedAt: visit.startedAt.toISOString(),
+      };
       const call: LiveCall = {
         visitId: visit.id,
         buildingId: peer.buildingId,
         unitId: unit.id,
         type: visit.type,
+        incoming,
         visitorSocketId: socket.id,
       };
       call.timer = setTimeout(() => {
@@ -199,13 +225,13 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       this.calls.set(visit.id, call);
       socket.join(room.visit(visit.id));
 
-      this.server.to(room.unit(unit.id)).emit('call:incoming', {
-        visitId: visit.id,
-        unitLabel: unitLabel(unit),
-        type: visit.type,
-        text: ringText,
-        startedAt: visit.startedAt.toISOString(),
-      });
+      this.server.to(room.unit(unit.id)).emit('call:incoming', incoming);
+      // Push para los teléfonos con la app cerrada. TTL = lo que dura el timbre: después no sirve.
+      void this.push.sendToUnit(
+        unit.id,
+        { kind: 'call', ...incoming, url: `/residente?llamada=${visit.id}` },
+        { urgent: true, ttlSeconds: RING_TIMEOUT_MS / 1000 },
+      );
       return { visitId: visit.id };
     });
   }
@@ -381,6 +407,23 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       .to(room.unit(call.unitId))
       .emit('call:ended', { visitId: call.visitId, status: finalStatus });
     this.server.in(room.visit(call.visitId)).socketsLeave(room.visit(call.visitId));
+    // Saca la notificación de "llamada entrante" de los teléfonos que no atendieron
+    void this.push.sendToUnit(call.unitId, { kind: 'call-ended', visitId: call.visitId, status: finalStatus }, { ttlSeconds: 60 });
+  }
+
+  /** Mensaje que dejó un visitante (POST /public/messages): aviso en vivo + push. */
+  notifyLeftMessage(message: Message, label: string) {
+    this.server.to(room.unit(message.unitId)).emit('message:left', { ...message, unitLabel: label });
+    void this.push.sendToUnit(
+      message.unitId,
+      { kind: 'message', messageId: message.id, unitLabel: label, text: message.text, url: '/residente' },
+      { ttlSeconds: 24 * 60 * 60 },
+    );
+  }
+
+  /** La visita sigue sonando o en curso (no se puede dejar mensaje todavía). */
+  isLive(visitId: string) {
+    return this.calls.has(visitId);
   }
 
   /** Los errores esperables vuelven en el ack como `{ error }`; los otros se loguean. */

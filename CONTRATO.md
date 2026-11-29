@@ -138,7 +138,7 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 | GET | `/public/qr/:token` | → `{ building: { id, name, address, radiusMeters } }` |
 | POST | `/public/validate` | `{ token, deviceId, latitude, longitude }` → `{ visitorToken, building }` o 403 con motivo (`FUERA_DE_RADIO`, `DISPOSITIVO_BLOQUEADO`, `LIMITE_DE_LLAMADAS`, `QR_INVALIDO`) |
 | GET | `/public/units?q=` | `visitorToken` → `[{ id, label, displayText, dnd }]` (nunca teléfonos ni emails) |
-| POST | `/public/messages` | `visitorToken`, `{ unitId, visitId?, text }` → mensaje dejado |
+| POST | `/public/messages` | `visitorToken`, `{ unitId, visitId?, text }` → `Message` (`LEFT_MESSAGE`). **Implementado por JM** en `apps/api/src/calls/` porque dispara `message:left` y el push. Con `visitId`: la visita tiene que ser de ese dispositivo y unidad, ya terminada, y un solo mensaje por visita. Sin `visitId`: máximo 3 por unidad cada 10 min. Texto hasta 500 caracteres |
 
 ### Mi unidad · Invitados · Historial · Módulos 04/05/06 (O) — perfil `RESIDENT`
 | Método | Ruta |
@@ -163,7 +163,7 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 ### Llamadas · Módulo 03 (JM)
 | Método | Ruta | Perfil |
 | --- | --- | --- |
-| GET | `/push/vapid-public-key` | público |
+| GET | `/push/vapid-public-key` | público → `{ publicKey }` (503 si no hay claves VAPID) |
 | POST | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT` |
 | DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
 | GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
@@ -175,9 +175,14 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 - Namespace: `/calls`. Path por defecto (`/socket.io`). En prod pasa por Caddy en el mismo dominio.
 - Conexión: `io('/calls', { auth: { token } })` con el JWT del residente o el `visitorToken`.
   Solo entran residentes y visitantes. Al conectar el server emite `ready`; si el token no sirve, `auth:error { message }` y corta.
+  Si un residente se conecta mientras una llamada de su unidad está sonando (por ejemplo, abrió la app desde la
+  notificación), recibe ese `call:incoming` al instante.
 - Todos los eventos cliente → server devuelven ack: `{ ok: true }` (o `{ visitId }` en `call:start`) o `{ error }` con el mensaje en español.
 - Web: `useResidentCalls()` / `useVisitorCall(visitorToken)` en `apps/web/src/lib/calls/`. El residente ya recibe llamadas
-  en todo `/residente/*` (`ResidentCalls` montado en `app/residente/layout.tsx`).
+  y mensajes dejados en todo `/residente/*` (`ResidentCalls` y `PushPrompt` montados en `app/residente/layout.tsx`).
+  Para el portero (Owen): `useVisitorCall` tiene `call(unitId, type, text?)`, `hangUp`, `toggleMute`, `toggleCamera`,
+  `leaveMessage(text)` y `state.messages` (respuestas rápidas); `LocalPreview` y `RemoteMedia` en `components/calls/CallParts.tsx`.
+  `getDeviceId()` en `apps/web/src/lib/device.ts`.
 - Salas: `unit:{unitId}` (residentes de la unidad), `visit:{visitId}` (visitante + quien atiende), `building:{buildingId}`.
 
 | Evento | Dirección | Payload |
@@ -193,7 +198,7 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 | `webrtc:offer` / `webrtc:answer` | ambos | `{ visitId, sdp }` |
 | `webrtc:ice` | ambos | `{ visitId, candidate }` |
 | `message:quick` | residente → server → visitante | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`) |
-| `message:left` | server → `unit:{id}` | `Message` |
+| `message:left` | server → `unit:{id}` | `Message` + `unitLabel` |
 | `door:open` | residente → server | `{ visitId }` |
 | `door:opened` | server → `visit:{id}` | `{ visitId, confirmed }` |
 
@@ -204,6 +209,27 @@ WebRTC: el visitante manda la oferta cuando recibe `call:accepted`; el residente
 Si cualquiera de los dos se desconecta, la llamada termina. Cortar una llamada atendida la deja `ANSWERED` con `endedAt`;
 rechazar → `REJECTED`; el visitante cancela antes de que atiendan → `CANCELLED`.
 Las llamadas en curso viven en memoria: la API corre en **una sola instancia**.
+
+Tipos: `VOICE` (audio en los dos sentidos), `VIDEO` (el visitante manda cámara + audio, el residente **solo audio**:
+no se le muestra la cara de quien vive ahí a quien está en la puerta), `RING` (timbre sin audio: atender = "lo vi"
+y responder con mensajes rápidos). `text` acompaña a cualquier tipo y se guarda como `RING_TEXT`.
+
+### Web Push (JM)
+
+- `PushService.sendToUnit(unitId, payload)` (global, `apps/api/src/push/`) avisa a todos los dispositivos de los residentes
+  activos de la unidad. Las suscripciones que el navegador da de baja (404/410) se borran solas.
+- El service worker es `apps/web/public/sw.js` (scope `/`). **Es uno solo por sitio**: si alguien agrega caché offline
+  para la PWA, va en ese mismo archivo.
+- Payloads: `{ kind: 'call', visitId, unitLabel, type, text?, url }` · `{ kind: 'call-ended', visitId, status }`
+  (reemplaza o cierra el aviso) · `{ kind: 'message', messageId, unitLabel, text, url }`.
+- Web: `enablePush()` / `disablePush()` / `getPushStatus()` en `apps/web/src/lib/calls/push.ts`. El aviso para activarlas
+  (`PushPrompt`) ya está en el layout de `/residente`.
+
+### TURN (JM)
+
+coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En desarrollo corre en `docker compose`
+(`turn:127.0.0.1:3478`); en el VPS con `network_mode: host` (ver DEPLOY.md). Para probar que el relay anda:
+`localStorage.setItem('portero.forceRelay', '1')` en los dos navegadores.
 
 ## 8. MQTT (apertura remota, JM)
 

@@ -1,10 +1,13 @@
 'use client';
 
-// Lado visitante: llama a una unidad con el visitorToken y arma el audio cuando atienden.
+// Lado visitante: llama a una unidad con el visitorToken (voz, video o timbre con texto),
+// arma la conexión cuando atienden, recibe respuestas rápidas y puede dejar un mensaje.
 // Lo usa el portero (/q/[token], Módulo 02) una vez que tiene el visitorToken de /public/validate.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
+import { api } from '../api';
+import { getLocalMedia, MediaPeer, stopStream } from './media-peer';
 import {
   CallAccepted,
   CallEnded,
@@ -15,30 +18,36 @@ import {
   QuickMessage,
   VisitStatus,
 } from './socket';
-import { getMicrophone, stopStream, VoicePeer } from './voice-peer';
 
 export type VisitorPhase = 'idle' | 'ringing' | 'connecting' | 'in-call' | 'ended';
 
 export interface VisitorCallState {
   phase: VisitorPhase;
   visitId?: string;
+  unitId?: string;
   type?: CallType;
   answeredBy?: string;
+  /** Cámara/micrófono propios (para la vista previa en videollamada). */
+  localStream?: MediaStream;
   remoteStream?: MediaStream;
   connectedAt?: number;
   muted: boolean;
+  cameraOff: boolean;
   endedStatus?: VisitStatus;
   error?: string;
   messages: QuickMessage[];
+  /** Ya dejó mensaje para esta visita. */
+  messageLeft?: boolean;
 }
 
-const IDLE: VisitorCallState = { phase: 'idle', muted: false, messages: [] };
+const IDLE: VisitorCallState = { phase: 'idle', muted: false, cameraOff: false, messages: [] };
+const FALLBACK_ICE: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 export function useVisitorCall(visitorToken: string | null) {
   const [state, setState] = useState<VisitorCallState>(IDLE);
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
-  const peerRef = useRef<VoicePeer | null>(null);
+  const peerRef = useRef<MediaPeer | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const iceRef = useRef<RTCIceServer[] | null>(null);
   const visitRef = useRef<string | null>(null);
@@ -69,34 +78,43 @@ export function useVisitorCall(visitorToken: string | null) {
         setState((s) => ({ ...s, phase: 'in-call', connectedAt: Date.now() }));
         return;
       }
-      const peer = new VoicePeer({
+      const peer = new MediaPeer({
         socket,
         visitId: msg.visitId,
-        iceServers: iceRef.current ?? [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceServers: iceRef.current ?? FALLBACK_ICE,
         localStream: stream,
         onRemoteStream: (remote) => setState((s) => ({ ...s, remoteStream: remote })),
         onState: (st) => {
           if (st === 'connected') {
-            setState((s) => (s.phase === 'connecting' ? { ...s, phase: 'in-call', connectedAt: Date.now() } : s));
+            setState((s) =>
+              s.phase === 'connecting' ? { ...s, phase: 'in-call', connectedAt: Date.now(), error: undefined } : s,
+            );
           } else if (st === 'failed') {
-            setState((s) => ({ ...s, error: 'Se perdió la conexión de audio' }));
+            setState((s) => ({ ...s, error: 'No se pudo conectar el audio' }));
           }
         },
       });
       peerRef.current = peer;
-      await peer.start().catch(() => setState((s) => ({ ...s, error: 'No se pudo iniciar el audio' })));
+      await peer.start().catch(() => setState((s) => ({ ...s, error: 'No se pudo iniciar la llamada' })));
     });
 
     socket.on('call:ended', (msg: CallEnded) => {
       if (msg.visitId !== visitRef.current) return;
       visitRef.current = null;
       releaseMedia();
-      setState((s) => ({ ...s, phase: 'ended', endedStatus: msg.status, remoteStream: undefined }));
+      setState((s) => ({
+        ...s,
+        phase: 'ended',
+        endedStatus: msg.status,
+        localStream: undefined,
+        remoteStream: undefined,
+      }));
     });
 
     socket.on('message:quick', (msg: QuickMessage) => {
       if (msg.visitId !== visitRef.current) return;
       setState((s) => ({ ...s, messages: [...s.messages, msg] }));
+      navigator.vibrate?.(150);
     });
 
     return () => {
@@ -107,20 +125,31 @@ export function useVisitorCall(visitorToken: string | null) {
     };
   }, [visitorToken, releaseMedia]);
 
-  /** Llama a la unidad. Para VOICE pide el micrófono antes, así el permiso no demora la conexión. */
+  /**
+   * Llama a la unidad. VOICE/VIDEO piden micrófono (y cámara) antes de empezar a sonar,
+   * así el permiso no demora la conexión. RING es un timbre con texto, sin audio.
+   */
   const call = useCallback(
     async (unitId: string, type: CallType = 'VOICE', text?: string) => {
       const socket = socketRef.current;
       if (!socket || visitRef.current) return;
-      setState({ ...IDLE, phase: 'ringing', type });
+      setState({ ...IDLE, phase: 'ringing', type, unitId });
       try {
-        if (type !== 'RING') streamRef.current = await getMicrophone();
-        const { visitId } = await emitAck<{ visitId: string }>(socket, 'call:start', { unitId, type, text });
+        if (type !== 'RING') {
+          const stream = await getLocalMedia(type);
+          streamRef.current = stream;
+          setState((s) => ({ ...s, localStream: stream }));
+        }
+        const { visitId } = await emitAck<{ visitId: string }>(socket, 'call:start', {
+          unitId,
+          type,
+          text: text?.trim() || undefined,
+        });
         visitRef.current = visitId;
         setState((s) => ({ ...s, visitId }));
       } catch (err) {
         releaseMedia();
-        setState({ ...IDLE, phase: 'idle', error: (err as Error).message });
+        setState({ ...IDLE, error: (err as Error).message });
       }
     },
     [releaseMedia],
@@ -142,11 +171,33 @@ export function useVisitorCall(visitorToken: string | null) {
   const toggleMute = useCallback(() => {
     setState((s) => {
       peerRef.current?.setMuted(!s.muted);
+      streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = s.muted));
       return { ...s, muted: !s.muted };
     });
   }, []);
 
+  const toggleCamera = useCallback(() => {
+    setState((s) => {
+      peerRef.current?.setCameraOff(!s.cameraOff);
+      streamRef.current?.getVideoTracks().forEach((t) => (t.enabled = s.cameraOff));
+      return { ...s, cameraOff: !s.cameraOff };
+    });
+  }, []);
+
+  /**
+   * Deja un mensaje a la unidad (POST /public/messages). Después de una llamada sin atender
+   * se asocia a esa visita; también se puede dejar sin llamar pasando solo la unidad.
+   */
+  const leaveMessage = useCallback(
+    async (text: string, unitId = state.unitId, visitId = state.visitId) => {
+      if (!visitorToken || !unitId) throw new Error('Elegí una unidad');
+      await api('/public/messages', { body: { unitId, visitId, text }, token: visitorToken });
+      setState((s) => ({ ...s, messageLeft: true }));
+    },
+    [visitorToken, state.unitId, state.visitId],
+  );
+
   const reset = useCallback(() => setState(IDLE), []);
 
-  return { state, connected, call, hangUp, toggleMute, reset };
+  return { state, connected, call, hangUp, toggleMute, toggleCamera, leaveMessage, reset };
 }
