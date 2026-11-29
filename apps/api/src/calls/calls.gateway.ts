@@ -13,6 +13,7 @@ import type { Namespace, Socket } from 'socket.io';
 import { unitLabel } from '../common/unit-label';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
+import { AccessPolicyService } from '../security/access-policy.service';
 import { SocketAuthService, SocketPeer } from './socket-auth.service';
 
 /** Si nadie atiende en este tiempo, la visita queda MISSED (CONTRATO.md §7). */
@@ -106,6 +107,7 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     private readonly prisma: PrismaService,
     private readonly auth: SocketAuthService,
     private readonly push: PushService,
+    private readonly policy: AccessPolicyService,
   ) {}
 
   /** Al arrancar no hay llamadas vivas: cierra las que quedaron abiertas si la API se reinició. */
@@ -182,6 +184,10 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       });
       if (!unit) throw new CallError('La unidad no existe en este edificio');
 
+      // Bloqueo, límite por hora y "no molestar" en cada llamada, no solo al validar
+      const denial = await this.policy.checkCall(peer.deviceId, peer.buildingId, unit.id);
+      if (denial) throw new CallError(denial.message);
+
       const userAgent = socket.handshake.headers['user-agent']?.slice(0, 300) ?? null;
       await this.prisma.device.upsert({
         where: { id: peer.deviceId },
@@ -190,7 +196,15 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       });
 
       const visit = await this.prisma.visit.create({
-        data: { buildingId: peer.buildingId, unitId: unit.id, deviceId: peer.deviceId, type: type as CallType },
+        data: {
+          buildingId: peer.buildingId,
+          unitId: unit.id,
+          deviceId: peer.deviceId,
+          type: type as CallType,
+          latitude: peer.location?.latitude,
+          longitude: peer.location?.longitude,
+          distanceMeters: peer.location?.distanceMeters,
+        },
       });
       if (ringText) {
         await this.prisma.message.create({

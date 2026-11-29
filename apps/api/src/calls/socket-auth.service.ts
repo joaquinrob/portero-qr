@@ -6,12 +6,22 @@ import { PrismaService } from '../prisma/prisma.service';
 /** Quién está del otro lado de un socket de `/calls`. Queda guardado en `socket.data.peer`. */
 export type SocketPeer =
   | { kind: 'resident'; userId: string; name: string; buildingId: string; unitIds: string[] }
-  | { kind: 'visitor'; deviceId: string; buildingId: string };
+  | { kind: 'visitor'; deviceId: string; buildingId: string; location: VisitorLocation | null };
+
+/** Ubicación con la que el visitante pasó `POST /public/validate`. */
+export interface VisitorLocation {
+  latitude: number;
+  longitude: number;
+  distanceMeters: number;
+}
 
 interface TokenPayload {
   sub: string;
   kind?: 'visitor';
   buildingId?: string | null;
+  lat?: number;
+  lng?: number;
+  dist?: number;
 }
 
 /**
@@ -44,7 +54,11 @@ export class SocketAuthService {
         select: { active: true },
       });
       if (!building?.active) throw new Error('El edificio no está disponible');
-      return { kind: 'visitor', deviceId: payload.sub, buildingId: payload.buildingId };
+      const location =
+        typeof payload.lat === 'number' && typeof payload.lng === 'number' && typeof payload.dist === 'number'
+          ? { latitude: payload.lat, longitude: payload.lng, distanceMeters: payload.dist }
+          : null;
+      return { kind: 'visitor', deviceId: payload.sub, buildingId: payload.buildingId, location };
     }
 
     const user = await this.prisma.user.findUnique({
