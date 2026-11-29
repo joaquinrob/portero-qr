@@ -87,3 +87,14 @@ export function endedText(status: VisitStatus) {
       return 'La llamada terminó';
   }
 }
+
+/** `door:opened`: primero con `confirmed: false` (salió la orden), después `true` si la cerradura responde. */
+export interface DoorOpened {
+  visitId: string | null;
+  eventId: string;
+  seconds: number;
+  confirmed: boolean;
+}
+
+/** El socket del residente reenvía `door:opened` por acá, para el botón de la pantalla de inicio. */
+export const DOOR_OPENED_EVENT = 'portero:door-opened';

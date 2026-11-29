@@ -10,6 +10,8 @@ import {
   CallAccepted,
   CallEnded,
   connectCalls,
+  DOOR_OPENED_EVENT,
+  DoorOpened,
   emitAck,
   fetchIceServers,
   IncomingCall,
@@ -30,9 +32,17 @@ export interface ResidentCallState {
   answeredByOther?: string;
   error?: string;
   sentReplies: string[];
+  /** Apertura de la puerta para esta visita. */
+  door: DoorState;
 }
 
-const IDLE: ResidentCallState = { phase: 'idle', muted: false, sentReplies: [] };
+export type DoorState =
+  | { status: 'idle' }
+  | { status: 'sending' }
+  | { status: 'sent' | 'confirmed'; seconds: number }
+  | { status: 'error'; message: string };
+
+const IDLE: ResidentCallState = { phase: 'idle', muted: false, sentReplies: [], door: { status: 'idle' } };
 const ENDED_VISIBLE_MS = 4000;
 
 export function useResidentCalls(token: string | null) {
@@ -92,6 +102,16 @@ export function useResidentCalls(token: string | null) {
     socket.on('call:ended', (msg: CallEnded) => {
       if (msg.visitId !== currentRef.current) return;
       showEnded({ endedStatus: msg.status });
+    });
+
+    socket.on('door:opened', (msg: DoorOpened) => {
+      window.dispatchEvent(new CustomEvent<DoorOpened>(DOOR_OPENED_EVENT, { detail: msg }));
+      if (!msg.visitId || msg.visitId !== currentRef.current) return;
+      setState((s) =>
+        s.door.status === 'confirmed'
+          ? s
+          : { ...s, door: { status: msg.confirmed ? 'confirmed' : 'sent', seconds: msg.seconds } },
+      );
     });
 
     socket.on('message:left', (msg: LeftMessage) => {
@@ -195,6 +215,24 @@ export function useResidentCalls(token: string | null) {
     [state.call],
   );
 
+  /** Abre la puerta de entrada para el visitante que atendí (en la llamada o recién cortada). */
+  const openDoor = useCallback(async () => {
+    const socket = socketRef.current;
+    const visitId = state.call?.visitId;
+    if (!socket || !visitId) return;
+    setState((s) => ({ ...s, door: { status: 'sending' } }));
+    // Si la pantalla de "terminó" está por cerrarse, se queda hasta ver el resultado
+    window.clearTimeout(dismissTimer.current);
+    try {
+      const res = await emitAck<{ eventId: string; seconds: number }>(socket, 'door:open', { visitId });
+      setState((s) =>
+        s.door.status === 'sending' ? { ...s, door: { status: 'sent', seconds: res.seconds } } : s,
+      );
+    } catch (err) {
+      setState((s) => ({ ...s, door: { status: 'error', message: (err as Error).message } }));
+    }
+  }, [state.call]);
+
   const dismiss = useCallback(() => {
     window.clearTimeout(dismissTimer.current);
     currentRef.current = null;
@@ -214,6 +252,7 @@ export function useResidentCalls(token: string | null) {
     hangUp,
     toggleMute,
     sendQuick,
+    openDoor,
     dismiss,
     dismissLeftMessage,
   };

@@ -11,6 +11,7 @@ import {
 import { CallType, Message, MessageKind, MessageSender, VisitStatus } from '@prisma/client';
 import type { Namespace, Socket } from 'socket.io';
 import { unitLabel } from '../common/unit-label';
+import { DoorError, DoorOpened, DoorService } from '../door/door.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 import { SocketAuthService, SocketPeer } from './socket-auth.service';
@@ -51,6 +52,8 @@ const room = {
   unit: (id: string) => `unit:${id}`,
   visit: (id: string) => `visit:${id}`,
   building: (id: string) => `building:${id}`,
+  user: (id: string) => `user:${id}`,
+  device: (id: string) => `device:${id}`,
 };
 
 function corsOrigins() {
@@ -106,10 +109,12 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     private readonly prisma: PrismaService,
     private readonly auth: SocketAuthService,
     private readonly push: PushService,
+    private readonly door: DoorService,
   ) {}
 
   /** Al arrancar no hay llamadas vivas: cierra las que quedaron abiertas si la API se reinició. */
   async onModuleInit() {
+    this.door.onOpened((e) => void this.notifyDoorOpened(e));
     const now = new Date();
     const stale = await this.prisma.visit.updateMany({
       where: { status: VisitStatus.RINGING },
@@ -134,7 +139,10 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       socket.data.peer = peer;
       socket.join(room.building(peer.buildingId));
       if (peer.kind === 'resident') {
+        socket.join(room.user(peer.userId));
         for (const unitId of peer.unitIds) socket.join(room.unit(unitId));
+      } else {
+        socket.join(room.device(peer.deviceId));
       }
       socket.emit('ready', { kind: peer.kind });
       // Si abrió la app desde la notificación, la llamada todavía puede estar sonando
@@ -342,6 +350,40 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
   @SubscribeMessage('webrtc:ice')
   ice(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown) {
     return this.relay(socket, 'webrtc:ice', body, 'candidate');
+  }
+
+  // ─────────────────────────── Puerta ───────────────────────────
+
+  /** Abrir la puerta durante la llamada (o hasta 2 min después de cortar). Ver DoorService. */
+  @SubscribeMessage('door:open')
+  openDoor(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<Ack<{ eventId: string; seconds: number }>> {
+    return this.handle(async () => {
+      const peer = peerOf(socket);
+      if (peer?.kind !== 'resident') throw new CallError('Solo los residentes pueden abrir la puerta');
+      try {
+        const opened = await this.door.open(peer.userId, readVisitId(body));
+        return { eventId: opened.eventId, seconds: opened.seconds };
+      } catch (err) {
+        if (err instanceof DoorError) throw new CallError(err.message);
+        throw err;
+      }
+    });
+  }
+
+  /** `door:opened` al residente que abrió y, si fue por una visita, al visitante (aunque ya haya cortado). */
+  private async notifyDoorOpened(e: DoorOpened) {
+    const payload = { visitId: e.visitId, eventId: e.eventId, seconds: e.seconds, confirmed: e.confirmed };
+    let target = this.server.to(room.user(e.userId));
+    if (e.visitId) {
+      const live = this.calls.get(e.visitId);
+      if (live) {
+        target = target.to(live.visitorSocketId);
+      } else {
+        const visit = await this.prisma.visit.findUnique({ where: { id: e.visitId }, select: { deviceId: true } });
+        if (visit?.deviceId) target = target.to(room.device(visit.deviceId));
+      }
+    }
+    target.emit('door:opened', payload);
   }
 
   // ─────────────────────────── Internos ───────────────────────────

@@ -4,6 +4,7 @@
 // Los comunicados del edificio (módulo 07) ya se muestran abajo.
 
 import { useRouter } from 'next/navigation';
+import { DoorButton } from '@/components/calls/DoorButton';
 import { useRequireRole, useSession } from '@/lib/session';
 import { Announcement, formatDate } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -35,6 +36,9 @@ export default function ResidentHome() {
           Salir
         </button>
       </div>
+
+      {/* Apertura remota (Módulo 03, JM). Solo aparece si el edificio tiene cerradura eléctrica. */}
+      <DoorButton />
 
       <section className="stack">
         <h2>Comunicados</h2>
