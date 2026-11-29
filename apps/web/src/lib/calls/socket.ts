@@ -30,6 +30,16 @@ export interface QuickMessage {
   createdAt: string;
 }
 
+/** `message:left`: el `Message` guardado más la etiqueta de la unidad. */
+export interface LeftMessage {
+  id: string;
+  unitId: string;
+  visitId: string | null;
+  text: string;
+  createdAt: string;
+  unitLabel: string;
+}
+
 /** Respuestas rápidas que el residente le manda al visitante. */
 export const QUICK_REPLIES = ['Ya bajo', 'Dejalo en la puerta', 'Esperá un momento', 'No estoy, volvé más tarde'];
 

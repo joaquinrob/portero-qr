@@ -9,6 +9,7 @@ import { InvitationsModule } from './invitations/invitations.module';
 import { MailModule } from './mail/mail.module';
 import { PlatformModule } from './platform/platform.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PushModule } from './push/push.module';
 import { UnitsModule } from './units/units.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { UnitsModule } from './units/units.module';
     UnitsModule,
     AnnouncementsModule,
     PlatformModule,
+    PushModule,
     CallsModule,
   ],
   controllers: [HealthController],

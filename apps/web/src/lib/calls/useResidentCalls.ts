@@ -1,9 +1,11 @@
 'use client';
 
-// Lado residente: escucha llamadas de sus unidades, atiende, rechaza, corta y manda respuestas rápidas.
+// Lado residente: escucha llamadas de sus unidades, atiende, rechaza, corta, manda respuestas rápidas
+// y recibe en vivo los mensajes que dejan los visitantes.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
+import { getLocalMedia, MediaPeer, stopStream } from './media-peer';
 import {
   CallAccepted,
   CallEnded,
@@ -11,9 +13,9 @@ import {
   emitAck,
   fetchIceServers,
   IncomingCall,
+  LeftMessage,
   VisitStatus,
 } from './socket';
-import { getMicrophone, stopStream, VoicePeer } from './voice-peer';
 
 export type ResidentPhase = 'idle' | 'ringing' | 'connecting' | 'in-call' | 'ended';
 
@@ -36,8 +38,9 @@ const ENDED_VISIBLE_MS = 4000;
 export function useResidentCalls(token: string | null) {
   const [state, setState] = useState<ResidentCallState>(IDLE);
   const [connected, setConnected] = useState(false);
+  const [leftMessages, setLeftMessages] = useState<LeftMessage[]>([]);
   const socketRef = useRef<Socket | null>(null);
-  const peerRef = useRef<VoicePeer | null>(null);
+  const peerRef = useRef<MediaPeer | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const currentRef = useRef<string | null>(null); // visitId que se muestra
   const acceptingRef = useRef<string | null>(null); // visitId que atendí yo
@@ -74,7 +77,8 @@ export function useResidentCalls(token: string | null) {
 
     socket.on('call:incoming', (call: IncomingCall) => {
       // Con una llamada en curso no se interrumpe: la nueva la ve otro teléfono o queda perdida
-      if (currentRef.current && acceptingRef.current) return;
+      if (acceptingRef.current) return;
+      if (currentRef.current === call.visitId) return; // repetida al reconectar
       window.clearTimeout(dismissTimer.current);
       currentRef.current = call.visitId;
       setState({ ...IDLE, phase: 'ringing', call });
@@ -88,6 +92,10 @@ export function useResidentCalls(token: string | null) {
     socket.on('call:ended', (msg: CallEnded) => {
       if (msg.visitId !== currentRef.current) return;
       showEnded({ endedStatus: msg.status });
+    });
+
+    socket.on('message:left', (msg: LeftMessage) => {
+      setLeftMessages((list) => (list.some((m) => m.id === msg.id) ? list : [msg, ...list].slice(0, 5)));
     });
 
     return () => {
@@ -108,12 +116,13 @@ export function useResidentCalls(token: string | null) {
     setState((s) => ({ ...s, phase: 'connecting', error: undefined }));
 
     try {
-      // Un timbre (RING) no lleva audio: atender es solo "lo vi" + respuestas rápidas
+      // Un timbre (RING) no lleva audio: atender es solo "lo vi" + respuestas rápidas.
+      // En videollamada el residente igual manda solo audio (ver media-peer.ts).
       if (call.type !== 'RING') {
-        const [stream, iceServers] = await Promise.all([getMicrophone(), fetchIceServers(token)]);
+        const [stream, iceServers] = await Promise.all([getLocalMedia('AUDIO'), fetchIceServers(token)]);
         if (currentRef.current !== visitId) return stopStream(stream); // se cortó mientras tanto
         streamRef.current = stream;
-        peerRef.current = new VoicePeer({
+        peerRef.current = new MediaPeer({
           socket,
           visitId,
           iceServers,
@@ -121,9 +130,11 @@ export function useResidentCalls(token: string | null) {
           onRemoteStream: (remote) => setState((s) => ({ ...s, remoteStream: remote })),
           onState: (st) => {
             if (st === 'connected') {
-              setState((s) => (s.phase === 'connecting' ? { ...s, phase: 'in-call', connectedAt: Date.now() } : s));
+              setState((s) =>
+                s.phase === 'connecting' ? { ...s, phase: 'in-call', connectedAt: Date.now(), error: undefined } : s,
+              );
             } else if (st === 'failed') {
-              setState((s) => ({ ...s, error: 'Se perdió la conexión de audio' }));
+              setState((s) => ({ ...s, error: 'No se pudo conectar el audio' }));
             }
           },
         });
@@ -166,16 +177,19 @@ export function useResidentCalls(token: string | null) {
     });
   }, []);
 
+  /** Respuesta rápida (o texto propio) que le aparece al visitante. */
   const sendQuick = useCallback(
     async (text: string) => {
       const socket = socketRef.current;
       const visitId = state.call?.visitId;
-      if (!socket || !visitId) return;
+      if (!socket || !visitId || !text.trim()) return false;
       try {
-        await emitAck(socket, 'message:quick', { visitId, text });
-        setState((s) => ({ ...s, sentReplies: [...s.sentReplies, text] }));
+        await emitAck(socket, 'message:quick', { visitId, text: text.trim() });
+        setState((s) => ({ ...s, sentReplies: [...s.sentReplies, text.trim()] }));
+        return true;
       } catch (err) {
         setState((s) => ({ ...s, error: (err as Error).message }));
+        return false;
       }
     },
     [state.call],
@@ -187,5 +201,20 @@ export function useResidentCalls(token: string | null) {
     setState(IDLE);
   }, []);
 
-  return { state, connected, accept, reject, hangUp, toggleMute, sendQuick, dismiss };
+  const dismissLeftMessage = useCallback((id: string) => {
+    setLeftMessages((list) => list.filter((m) => m.id !== id));
+  }, []);
+
+  return {
+    state,
+    connected,
+    leftMessages,
+    accept,
+    reject,
+    hangUp,
+    toggleMute,
+    sendQuick,
+    dismiss,
+    dismissLeftMessage,
+  };
 }
