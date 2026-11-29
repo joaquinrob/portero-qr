@@ -73,7 +73,6 @@ export function LocationMap({
       map.current?.remove();
       map.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => sync(true), [lat, lng]);
