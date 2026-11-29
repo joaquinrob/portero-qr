@@ -140,6 +140,13 @@ function Doorbell({ visitor }: { visitor: DevVisitor }) {
             {state.phase === 'ended' && endedText(state.endedStatus ?? 'ANSWERED')}
           </h2>
           {state.phase === 'in-call' && state.type !== 'RING' && <CallTimer since={state.connectedAt} />}
+          {state.doorOpened && (
+            <p className="success" style={{ fontSize: '1.1rem' }} role="status">
+              🔓 {state.doorOpened.confirmed
+                ? `Te abrieron la puerta · empujá ahora (${state.doorOpened.seconds} s)`
+                : 'Te están abriendo la puerta…'}
+            </p>
+          )}
           {state.messages.map((m, i) => (
             <p key={i} className="call-text">
               “{m.text}”
