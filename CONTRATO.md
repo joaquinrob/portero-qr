@@ -168,11 +168,16 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 | DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
 | GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
 | POST | `/door/open` `{ visitId? }` | `RESIDENT` → publica en MQTT |
+| POST | `/dev/visitor-token` `{ qrToken, deviceId }` | público, **solo desarrollo** (404 con `NODE_ENV=production`) → `{ visitorToken, building, units }` sin validar ubicación. Para probar llamadas en `/dev/llamada` hasta que esté `/public/validate` |
 
 ## 7. Socket.IO (JM)
 
 - Namespace: `/calls`. Path por defecto (`/socket.io`). En prod pasa por Caddy en el mismo dominio.
 - Conexión: `io('/calls', { auth: { token } })` con el JWT del residente o el `visitorToken`.
+  Solo entran residentes y visitantes. Al conectar el server emite `ready`; si el token no sirve, `auth:error { message }` y corta.
+- Todos los eventos cliente → server devuelven ack: `{ ok: true }` (o `{ visitId }` en `call:start`) o `{ error }` con el mensaje en español.
+- Web: `useResidentCalls()` / `useVisitorCall(visitorToken)` en `apps/web/src/lib/calls/`. El residente ya recibe llamadas
+  en todo `/residente/*` (`ResidentCalls` montado en `app/residente/layout.tsx`).
 - Salas: `unit:{unitId}` (residentes de la unidad), `visit:{visitId}` (visitante + quien atiende), `building:{buildingId}`.
 
 | Evento | Dirección | Payload |
@@ -180,19 +185,25 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 | `call:start` | visitante → server | `{ unitId, type: 'VOICE'\|'VIDEO'\|'RING', text? }` → ack `{ visitId }` o `{ error }` |
 | `call:incoming` | server → `unit:{id}` | `{ visitId, unitLabel, type, text?, startedAt }` |
 | `call:accept` | residente → server | `{ visitId }` |
-| `call:accepted` | server → `visit:{id}` | `{ visitId, answeredBy: { name } }` |
+| `call:accepted` | server → `visit:{id}` + `unit:{id}` | `{ visitId, answeredBy: { name } }` (a la unidad para que dejen de sonar los otros teléfonos) |
 | `call:reject` | residente → server | `{ visitId }` |
 | `call:cancel` | visitante → server | `{ visitId }` |
 | `call:end` | cualquiera → server | `{ visitId }` |
 | `call:ended` | server → `visit:{id}` + `unit:{id}` | `{ visitId, status }` |
 | `webrtc:offer` / `webrtc:answer` | ambos | `{ visitId, sdp }` |
 | `webrtc:ice` | ambos | `{ visitId, candidate }` |
-| `message:quick` | residente → visitante | `{ visitId, text }` |
+| `message:quick` | residente → server → visitante | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`) |
 | `message:left` | server → `unit:{id}` | `Message` |
 | `door:open` | residente → server | `{ visitId }` |
 | `door:opened` | server → `visit:{id}` | `{ visitId, confirmed }` |
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
+
+WebRTC: el visitante manda la oferta cuando recibe `call:accepted`; el residente arma su conexión antes de `call:accept`.
+`webrtc:*` solo se reenvía entre el visitante y quien atendió, y solo con la llamada atendida.
+Si cualquiera de los dos se desconecta, la llamada termina. Cortar una llamada atendida la deja `ANSWERED` con `endedAt`;
+rechazar → `REJECTED`; el visitante cancela antes de que atiendan → `CANCELLED`.
+Las llamadas en curso viven en memoria: la API corre en **una sola instancia**.
 
 ## 8. MQTT (apertura remota, JM)
 
@@ -218,7 +229,8 @@ Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:e
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | `localhost` / `1025` / / / `Portero QR <no-responder@portero.local>` |
 | `MQTT_URL` | `mqtt://localhost:1883` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | (JM) |
-| `TURN_URL` / `TURN_SECRET` | (JM) |
+| `TURN_URL` / `TURN_SECRET` | `turn:dominio:3478` (separar con comas) / secreto de coturn (`use-auth-secret`). Vacíos = solo STUN |
+| `STUN_URL` | opcional, por defecto `stun:stun.l.google.com:19302` |
 | `CORS_ORIGIN` | `http://localhost:3000` |
 
 Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa el rewrite `/api`).

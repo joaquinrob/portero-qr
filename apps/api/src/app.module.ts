@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AuthModule } from './auth/auth.module';
 import { BuildingsModule } from './buildings/buildings.module';
+import { CallsModule } from './calls/calls.module';
 import { HealthController } from './health.controller';
 import { InvitationsModule } from './invitations/invitations.module';
 import { MailModule } from './mail/mail.module';
@@ -21,6 +22,7 @@ import { UnitsModule } from './units/units.module';
     UnitsModule,
     AnnouncementsModule,
     PlatformModule,
+    CallsModule,
   ],
   controllers: [HealthController],
 })
