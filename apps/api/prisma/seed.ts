@@ -9,8 +9,11 @@
 //
 // Pases de invitado para probar desde el portero: MARTA2 (vigente, 1° A), JPB7NC (vigente, 2° B),
 // VJX9KT (empieza mañana) y SQF4HW (ya usado). El 2° B tiene "no molestar" de 23:00 a 07:00.
+//
+// Puertas (Módulo 03): Entrada principal (la de las llamadas), Cochera y Puerta de servicio (desactivada),
+// cada una con su tópico MQTT. Se pueden probar con el simulador de cerradura (/simulador/cerradura).
 
-import { CallType, DisplayMode, MemberRole, PrismaClient, Role, VisitStatus } from '@prisma/client';
+import { CallType, DisplayMode, DoorOpenSource, MemberRole, PrismaClient, Role, VisitStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -112,6 +115,7 @@ async function main() {
   }
 
   await seedResidentData(building.id);
+  await seedDoors(building.id);
 
   console.log(`Seed listo. Contraseña de todos los usuarios de prueba: ${TEST_PASSWORD}`);
 }
@@ -194,6 +198,55 @@ async function seedResidentData(buildingId: string) {
       reason: 'Tocaron el timbre cuatro veces seguidas a las 3 de la mañana y no dijeron nada',
     },
   });
+}
+
+/** Puertas del edificio y algunas aperturas de ejemplo para la ficha. Las aperturas se crean una sola vez. */
+async function seedDoors(buildingId: string) {
+  const base = `portero/edificio/${buildingId}`;
+  const doors = [
+    { name: 'Entrada principal', location: 'Planta baja, sobre la calle Alsina', mqttTopic: `${base}/cerradura`, openSeconds: 5, isMain: true, active: true },
+    { name: 'Cochera', location: 'Portón del subsuelo', mqttTopic: `${base}/puerta/cochera`, openSeconds: 15, isMain: false, active: true },
+    { name: 'Puerta de servicio', location: 'Pasillo del fondo', mqttTopic: `${base}/puerta/servicio`, openSeconds: 5, isMain: false, active: false },
+  ];
+  const ids: string[] = [];
+  for (const d of doors) {
+    // Si la migración ya creó la Entrada principal con otro tópico, se respeta el que tiene
+    const door = await prisma.door.upsert({
+      where: { buildingId_name: { buildingId, name: d.name } },
+      update: {},
+      create: { buildingId, ...d },
+    });
+    ids.push(door.id);
+  }
+
+  if (await prisma.doorOpenEvent.count({ where: { doorId: { in: ids.slice(1) } } })) return;
+  const [lucia, martin] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { email: 'residente1@portero.local' } }),
+    prisma.user.findUniqueOrThrow({ where: { email: 'residente2@portero.local' } }),
+  ]);
+  const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'administracion@portero.local' } });
+  const HOUR = 60 * 60 * 1000;
+  const samples = [
+    { door: 0, user: lucia.id, source: DoorOpenSource.RESIDENT_APP, hoursAgo: 3 },
+    { door: 1, user: martin.id, source: DoorOpenSource.RESIDENT_APP, hoursAgo: 5 },
+    { door: 1, user: lucia.id, source: DoorOpenSource.RESIDENT_APP, hoursAgo: 26 },
+    { door: 0, user: martin.id, source: DoorOpenSource.RESIDENT_APP, hoursAgo: 50 },
+    { door: 1, user: admin.id, source: DoorOpenSource.ADMIN, hoursAgo: 72 },
+    { door: 2, user: admin.id, source: DoorOpenSource.ADMIN, hoursAgo: 24 * 40 },
+  ];
+  for (const s of samples) {
+    await prisma.doorOpenEvent.create({
+      data: {
+        buildingId,
+        doorId: ids[s.door],
+        doorName: doors[s.door].name,
+        userId: s.user,
+        source: s.source,
+        confirmed: s.hoursAgo !== 50,
+        createdAt: new Date(Date.now() - s.hoursAgo * HOUR),
+      },
+    });
+  }
 }
 
 main()
