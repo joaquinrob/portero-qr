@@ -63,6 +63,38 @@
     {
       "key": "resetToken",
       "value": ""
+    },
+    {
+      "key": "doorId",
+      "value": ""
+    },
+    {
+      "key": "doorName",
+      "value": ""
+    },
+    {
+      "key": "residentDoorId",
+      "value": ""
+    },
+    {
+      "key": "qrToken",
+      "value": ""
+    },
+    {
+      "key": "deviceId",
+      "value": ""
+    },
+    {
+      "key": "visitorToken",
+      "value": ""
+    },
+    {
+      "key": "visitorUnitId",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
     }
   ],
   "item": [
@@ -394,6 +426,1251 @@
                   "if (pm.response.code < 300) pm.collectionVariables.set('token', data.accessToken);"
                 ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Llamadas y puertas (Juan Manuel)",
+      "description": "Módulo 03. La señalización de las llamadas va por Socket.IO (`/calls`, ver CONTRATO.md §7) y no se prueba desde acá: para eso están `/dev/llamada` y `/simulador/cerradura` en la web.",
+      "item": [
+        {
+          "name": "Puertas · administración (CRUD)",
+          "description": "Tabla `Door`: alta, búsqueda, paginado, orden, filtro, ficha, edición, baja, prueba de apertura y exportación a XLSX, PDF y CSV. Ejecutar en orden: **Crear puerta** guarda `doorId`.",
+          "item": [
+            {
+              "name": "Ingresar como administración",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Ingresa como `administracion@portero.local` y guarda el token en `token` (lo usan las peticiones de esta carpeta).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"administracion@portero.local\",\n  \"password\": \"{{password}}\",\n  \"captchaToken\": \"{{captcha}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.collectionVariables.set('token', data.accessToken);",
+                      "pm.test('Devuelve el token', () => pm.expect(data.accessToken).to.be.a('string'));",
+                      "pm.collectionVariables.set('adminToken', data.accessToken);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear puerta",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ]
+                },
+                "description": "`mqttTopic` es opcional: vacío arma `portero/edificio/{id}/puerta/{nombre}`. Segundos 1–60. La primera puerta del edificio queda como principal.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{doorName}}\",\n  \"location\": \"Portón del subsuelo\",\n  \"openSeconds\": 10\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('doorName', 'Postman ' + Date.now().toString(36));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.collectionVariables.set('doorId', data.id);",
+                      "pm.test('Tópico armado desde el nombre', () => pm.expect(data.mqttTopic).to.match(/\\/puerta\\/postman-/));",
+                      "pm.test('Devuelve la ficha', () => pm.expect(data.stats.total).to.eql(0));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear puerta · nombre repetido (409)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{doorName}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Mensaje claro', () => pm.expect(body.msg).to.eql('Ya hay una puerta con ese nombre'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear puerta · tópico inválido (400)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Con comodín\",\n  \"mqttTopic\": \"portero/#\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 400', () => pm.expect(pm.response.code).to.be.oneOf([400]));",
+                      "pm.test('Explica el error', () => pm.expect(pm.response.json().msg).to.include('comodines'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar puertas (paginado)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors?page=1&limit=10&sortBy=name&order=asc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "name"
+                    },
+                    {
+                      "key": "order",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "`sortBy`: `name` (defecto), `createdAt`, `openSeconds`, `lastSeenAt`. `active=true|false` filtra. Cada ítem trae `opens30d` y `lastOpenedAt`."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Formato paginado', () => pm.expect(data).to.include.keys('items', 'total', 'page', 'pageSize'));",
+                      "pm.test('Ordenado por nombre', () => { const n = data.items.map((d) => d.name); pm.expect(n).to.eql([...n].sort((a, b) => a.localeCompare(b))); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar puerta",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors?q={{doorName}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "{{doorName}}"
+                    }
+                  ]
+                },
+                "description": "Busca en nombre, ubicación y tópico, sin distinguir mayúsculas."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('La encuentra', () => pm.expect(data.items.map((d) => d.id)).to.include(pm.collectionVariables.get('doorId')));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Solo desactivadas",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors?active=false",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors"
+                  ],
+                  "query": [
+                    {
+                      "key": "active",
+                      "value": "false"
+                    }
+                  ]
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Todas desactivadas', () => data.items.forEach((d) => pm.expect(d.active).to.eql(false)));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ficha de la puerta",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/{{doorId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "{{doorId}}"
+                  ]
+                },
+                "description": "Datos, estado de la cerradura (`lastState`, `lastSeenAt`), `stats` y las últimas 20 aperturas."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Trae stats y recentOpens', () => { pm.expect(data.stats).to.include.keys('total', 'confirmed', 'last30Days', 'bySource'); pm.expect(data.recentOpens).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Editar puerta",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/{{doorId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "{{doorId}}"
+                  ]
+                },
+                "description": "Todos los campos son opcionales. `location: null` la borra. `isMain: true` la marca como principal (desmarca la otra).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"location\": \"Rampa de la cochera\",\n  \"openSeconds\": 15\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Guardó los cambios', () => { pm.expect(data.location).to.eql('Rampa de la cochera'); pm.expect(data.openSeconds).to.eql(15); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Probar apertura",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/{{doorId}}/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "{{doorId}}",
+                    "open"
+                  ]
+                },
+                "description": "Publica `{ cmd: \"open\", seconds }` en el tópico de la puerta (origen `ADMIN`). 503 si el broker MQTT no está. Para verla abrirse: `/simulador/cerradura?topic=...` con el tópico de la ficha.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Orden enviada', () => { pm.expect(data.doorId).to.eql(pm.collectionVariables.get('doorId')); pm.expect(data.seconds).to.eql(15); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Exportar XLSX",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/export?format=xlsx&q=&sortBy=name&order=asc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "xlsx"
+                    },
+                    {
+                      "key": "q",
+                      "value": ""
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "name"
+                    },
+                    {
+                      "key": "order",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Mismos filtros que el listado. Devuelve el archivo sin envoltorio. En Postman: **Send and Download**."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "pm.test('Es un xlsx', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('spreadsheetml'));",
+                      "pm.test('Se descarga como puertas-AAAA-MM-DD', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/attachment; filename=\"puertas-\\d{4}-\\d{2}-\\d{2}\\./));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Exportar PDF",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/export?format=pdf&q=&sortBy=name&order=asc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "pdf"
+                    },
+                    {
+                      "key": "q",
+                      "value": ""
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "name"
+                    },
+                    {
+                      "key": "order",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Mismos filtros que el listado. Devuelve el archivo sin envoltorio. En Postman: **Send and Download**."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "pm.test('Es un pdf', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));",
+                      "pm.test('Se descarga como puertas-AAAA-MM-DD', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/attachment; filename=\"puertas-\\d{4}-\\d{2}-\\d{2}\\./));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Exportar CSV",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/export?format=csv&q=&sortBy=name&order=asc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "csv"
+                    },
+                    {
+                      "key": "q",
+                      "value": ""
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "name"
+                    },
+                    {
+                      "key": "order",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Mismos filtros que el listado. Devuelve el archivo sin envoltorio. En Postman: **Send and Download**."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "pm.test('Es un csv', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));",
+                      "pm.test('Se descarga como puertas-AAAA-MM-DD', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/attachment; filename=\"puertas-\\d{4}-\\d{2}-\\d{2}\\./));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cartel QR (para el visitante de prueba)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/building/qr",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "building",
+                    "qr"
+                  ]
+                },
+                "description": "Guarda `qrToken` para **Visitante · Token de prueba**."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.collectionVariables.set('qrToken', data.token);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Eliminar puerta",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/{{doorId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "{{doorId}}"
+                  ]
+                },
+                "description": "Baja física. Las aperturas quedan en el historial con `doorName`. No deja borrar la última puerta del edificio; si era la principal, pasa a serlo otra activa."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('ok', () => pm.expect(data.ok).to.eql(true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ficha de la puerta borrada (404)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/doors/{{doorId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "doors",
+                    "{{doorId}}"
+                  ]
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Residente · apertura remota y avisos",
+          "description": "Con `residente1@portero.local`. Las puertas se abren por MQTT: con el broker apagado responde 503.",
+          "item": [
+            {
+              "name": "Ingresar como residente",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Ingresa como `residente1@portero.local` y guarda el token en `token` (lo usan las peticiones de esta carpeta).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"residente1@portero.local\",\n  \"password\": \"{{password}}\",\n  \"captchaToken\": \"{{captcha}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.collectionVariables.set('token', data.accessToken);",
+                      "pm.test('Devuelve el token', () => pm.expect(data.accessToken).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Puertas que puedo abrir",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/doors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "doors"
+                  ]
+                },
+                "description": "Activas, la principal primero. Vacío si el edificio no tiene cerradura (Cerradura → sin cerradura eléctrica)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('La principal primero', () => pm.expect(data[0].isMain).to.eql(true));",
+                      "const other = data.find((d) => !d.isMain); if (other) pm.collectionVariables.set('residentDoorId', other.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Abrir puerta principal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/door/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "door",
+                    "open"
+                  ]
+                },
+                "description": "Sin `doorId` abre la principal. Con `visitId` solo si atendió esa llamada (hasta 2 min después de cortar). Dos veces seguidas la misma puerta en menos de 4 s → 429.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Orden enviada', () => { pm.expect(data.eventId).to.be.a('string'); pm.expect(data.confirmed).to.eql(false); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Abrir otra puerta (cochera)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/door/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "door",
+                    "open"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"doorId\": \"{{residentDoorId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Abre la puerta pedida', () => pm.expect(data.doorId).to.eql(pm.collectionVariables.get('residentDoorId')));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Servidores ICE (STUN/TURN)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/calls/ice-servers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "calls",
+                    "ice-servers"
+                  ]
+                },
+                "description": "Credenciales TURN temporales (1 hora) para WebRTC."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Hay servidores', () => pm.expect(data.iceServers.length).to.be.above(0));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Clave pública VAPID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/push/vapid-public-key",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "push",
+                    "vapid-public-key"
+                  ]
+                },
+                "description": "503 si el servidor no tiene claves VAPID configuradas.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Clave', () => pm.expect(data.publicKey).to.be.a('string'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Suscribir notificaciones",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/push/subscribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "push",
+                    "subscribe"
+                  ]
+                },
+                "description": "En la web lo hace `enablePush()` con la suscripción real del navegador.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"https://push.example.invalid/postman\",\n  \"keys\": {\n    \"p256dh\": \"BOrxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"auth\": \"abcdefghijklmnop\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('ok', () => pm.expect(data.ok).to.eql(true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Dar de baja notificaciones",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/push/subscribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "push",
+                    "subscribe"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"https://push.example.invalid/postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('ok', () => pm.expect(data.ok).to.eql(true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Administración no abre puertas (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/door/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "door",
+                    "open"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 401 o 403', () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Visitante · solo desarrollo",
+          "description": "Sin pasar por la ubicación (`/dev/visitor-token` da 404 en producción). Antes ejecutar **Cartel QR** en la carpeta de administración.",
+          "item": [
+            {
+              "name": "Token de visitante de prueba",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/dev/visitor-token",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "dev",
+                    "visitor-token"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"qrToken\": \"{{qrToken}}\",\n  \"deviceId\": \"{{deviceId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('deviceId', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.collectionVariables.set('visitorToken', data.visitorToken);",
+                      "pm.collectionVariables.set('visitorUnitId', data.units[0].id);",
+                      "pm.test('Trae unidades', () => pm.expect(data.units.length).to.be.above(0));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Servidores ICE (visitante)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/calls/ice-servers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "calls",
+                    "ice-servers"
+                  ]
+                },
+                "description": "",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{visitorToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Hay servidores', () => pm.expect(data.iceServers.length).to.be.above(0));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Dejar mensaje sin llamada",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/public/messages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "public",
+                    "messages"
+                  ]
+                },
+                "description": "Máximo 3 por unidad cada 10 minutos (después, 429). El residente lo recibe en vivo (`message:left`) y por push.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"unitId\": \"{{visitorUnitId}}\",\n  \"text\": \"Te dejé el paquete en la portería\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{visitorToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200 o 201 o 429', () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 429]));",
+                      "const body = pm.response.json();\nconst data = body && body.data !== undefined ? body.data : body;",
+                      "pm.test('Guardado como LEFT_MESSAGE', () => pm.expect(data.kind).to.eql('LEFT_MESSAGE'));"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }

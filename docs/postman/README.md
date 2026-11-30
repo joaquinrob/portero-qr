@@ -1,10 +1,11 @@
 # Colección de Postman
 
-`portero-qr.postman_collection.json` tiene una carpeta por módulo. Hoy están las de Joaquín:
+`portero-qr.postman_collection.json` tiene una carpeta por módulo. Hoy están las de Joaquín y Juan Manuel:
 
 | Carpeta | Peticiones | Ingresar con |
 | --- | --- | --- |
 | 01 · Acceso | login, mis datos, cambiar y recuperar contraseña, invitaciones | cualquiera |
+| 03 · Llamadas y puertas | **Puertas** (CRUD de la tabla `Door`: alta, búsqueda, paginado, filtro, ficha, edición, prueba de apertura, exportar XLSX/PDF/CSV, baja), apertura remota, notificaciones, servidores ICE y visitante de prueba | cada subcarpeta empieza con su propio **Ingresar** |
 | 07 · Edificio | edificio, gráfico, ubicación, cerradura, cartel QR, unidades (paginado y ficha), residentes, comunicados | `administracion@portero.local` |
 | 09 · Plataforma | métricas, edificios, usuarios, invitaciones de administración | `admin@portero.local` |
 
