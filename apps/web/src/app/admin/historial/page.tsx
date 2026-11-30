@@ -88,7 +88,7 @@ export default function AdminVisitsPage() {
       </div>
       <div className="toolbar">
         <span className="spacer" />
-        <ExportButtons path="/admin/visits/export" query={list.query} fileName="visitas" />
+        <ExportButtons path="/admin/visits/export" query={list.query} fileName="visitas" formats={['xlsx', 'pdf', 'csv']} />
       </div>
       {error && <p className="error">{error}</p>}
 

@@ -40,7 +40,7 @@ export default function GuestPassesPage() {
           ))}
         </select>
         <span className="spacer" />
-        <ExportButtons path="/me/guest-passes/export" query={list.query} fileName="pases-de-invitado" />
+        <ExportButtons path="/me/guest-passes/export" query={list.query} fileName="pases-de-invitado" formats={['xlsx', 'pdf', 'csv']} />
       </div>
       {error && <p className="error">{error}</p>}
 
