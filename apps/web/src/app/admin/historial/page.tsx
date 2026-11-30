@@ -28,7 +28,9 @@ export default function AdminVisitsPage() {
   const router = useRouter();
   const list = useListQuery<SortField>({ sortBy: 'startedAt' });
   const { data: page, error } = useApi<Paginated<AdminVisit>>(`/admin/visits?${list.query}`);
-  const { data: units } = useApi<Unit[]>('/admin/units');
+  // /admin/units es paginado: para el filtro alcanza con las primeras 100 (el máximo por página)
+  const { data: unitsPage } = useApi<Paginated<Unit>>('/admin/units?limit=100');
+  const units = unitsPage?.items;
   const th = { sortBy: list.sortBy, order: list.order, onSort: list.toggleSort };
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
