@@ -1,12 +1,24 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
+import { DailyCallsChart, DailyPoint } from '@/components/DailyCallsChart';
 import { PageHead } from '@/components/Shell';
 import { BuildingOverview } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
+interface CallsSeries {
+  days: number;
+  totals: { total: number; answered: number; missed: number };
+  daily: DailyPoint[];
+}
+
+const RANGES = [7, 30, 90];
+
 export default function AdminDashboard() {
   const { data: b, error } = useApi<BuildingOverview>('/admin/building');
+  const [days, setDays] = useState(30);
+  const { data: calls, error: callsError } = useApi<CallsSeries>(`/admin/building/calls?days=${days}`);
 
   if (error) return <p className="error">{error}</p>;
   if (!b) return <p className="muted">Cargando…</p>;
@@ -28,6 +40,38 @@ export default function AdminDashboard() {
         <Stat label="Invitaciones pendientes" value={b.stats.pendingInvitations} />
         <Stat label="Visitas (30 días)" value={b.stats.visits30d} />
         <Stat label="Perdidas (30 días)" value={b.stats.missed30d} />
+      </div>
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="row between" style={{ marginBottom: 8 }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Llamadas por día</h2>
+            {calls && (
+              <p className="muted small" style={{ margin: 0 }}>
+                {calls.totals.total} en los últimos {calls.days} días · {calls.totals.answered} atendidas ·{' '}
+                {calls.totals.missed} perdidas
+              </p>
+            )}
+          </div>
+          <div className="row" style={{ gap: 6 }} role="group" aria-label="Rango del gráfico">
+            {RANGES.map((d) => (
+              <button
+                key={d}
+                className={`btn small ${days === d ? 'primary' : ''}`}
+                aria-pressed={days === d}
+                onClick={() => setDays(d)}
+              >
+                {d} días
+              </button>
+            ))}
+          </div>
+        </div>
+        {callsError && <p className="error">{callsError}</p>}
+        {calls && calls.totals.total === 0 ? (
+          <p className="muted">Todavía no hay llamadas en este período.</p>
+        ) : (
+          calls && <DailyCallsChart data={calls.daily} />
+        )}
       </div>
 
       {pending.length > 0 && (

@@ -2,6 +2,7 @@ import { LockType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsLatitude,
   IsLongitude,
@@ -59,4 +60,12 @@ export class UpdateLockDto {
   @MaxLength(120)
   @Matches(/^[\w\-/]+$/, { message: 'El tópico solo puede tener letras, números, - _ y /' })
   mqttTopic?: string | null;
+}
+
+/** Rango del gráfico de llamadas del inicio: 7, 30 o 90 días. */
+export class CallsRangeDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn([7, 30, 90], { message: 'El rango puede ser de 7, 30 o 90 días' })
+  days = 30;
 }

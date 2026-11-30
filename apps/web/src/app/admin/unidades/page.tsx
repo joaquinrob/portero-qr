@@ -1,10 +1,15 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
+import { InviteResidentDialog } from '@/components/InviteResidentDialog';
+import { Pager } from '@/components/Pager';
 import { Modal, PageHead } from '@/components/Shell';
 import { api } from '@/lib/api';
-import { formatDate, MemberRole, Unit } from '@/lib/types';
+import { formatDate, Paginated, Unit } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
+
+const PAGE_SIZE = 10;
 
 type Dialog = { kind: 'add' } | { kind: 'bulk' } | { kind: 'invite'; unit: Unit } | null;
 
@@ -13,15 +18,25 @@ export default function UnitsPage() {
   const [debounced, setDebounced] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState('');
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q), 250);
+    const t = setTimeout(() => {
+      setDebounced(q);
+      setPage(1);
+    }, 300);
     return () => clearTimeout(t);
   }, [q]);
 
-  const { data: units, error, reload } = useApi<Unit[]>(
-    `/admin/units${debounced ? `?q=${encodeURIComponent(debounced)}` : ''}`,
-  );
+  const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+  if (debounced) params.set('q', debounced);
+  const { data, error, reload } = useApi<Paginated<Unit>>(`/admin/units?${params}`);
+  const units = data?.items;
+
+  // Si se borró la última unidad de la página, volver a la anterior
+  useEffect(() => {
+    if (data && data.items.length === 0 && page > 1) setPage(page - 1);
+  }, [data, page]);
 
   async function run(action: () => Promise<unknown>, ok: string) {
     try {
@@ -79,7 +94,9 @@ export default function UnitsPage() {
             )}
             {units?.map((u) => (
               <tr key={u.id}>
-                <td style={{ paddingLeft: 16 }}><b>{u.label}</b></td>
+                <td style={{ paddingLeft: 16 }}>
+                  <Link href={`/admin/unidades/${u.id}`} title="Ver ficha"><b>{u.label}</b></Link>
+                </td>
                 <td>
                   {u.members.length === 0 && <span className="muted small">Sin residentes</span>}
                   {u.members.map((m) => (
@@ -141,6 +158,10 @@ export default function UnitsPage() {
         </table>
       </div>
 
+      {data && (
+        <Pager page={page} pageSize={data.pageSize} total={data.total} noun={['unidad', 'unidades']} onPage={setPage} />
+      )}
+
       {dialog?.kind === 'add' && (
         <AddUnitDialog onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); reload(); }} />
       )}
@@ -148,7 +169,7 @@ export default function UnitsPage() {
         <BulkDialog onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); reload(); }} />
       )}
       {dialog?.kind === 'invite' && (
-        <InviteDialog unit={dialog.unit} onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); reload(); }} />
+        <InviteResidentDialog unit={dialog.unit} onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); reload(); }} />
       )}
     </>
   );
@@ -222,40 +243,6 @@ function BulkDialog({ onClose, onDone }: { onClose: () => void; onDone: (m: stri
         <p className="muted small" style={{ margin: 0 }}>Se van a crear hasta {total} unidades. Las que ya existen se saltean.</p>
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={sending || total === 0}>Crear unidades</button>
-      </form>
-    </Modal>
-  );
-}
-
-function InviteDialog({ unit, onClose, onDone }: { unit: Unit; onClose: () => void; onDone: (m: string) => void }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [memberRole, setMemberRole] = useState<MemberRole>(unit.members.length ? 'CONVIVIENTE' : 'TITULAR');
-  const { error, sending, submit } = useSubmit(onDone);
-
-  return (
-    <Modal title={`Invitar residente · ${unit.label}`} onClose={onClose}>
-      <form
-        className="stack"
-        onSubmit={(e) =>
-          submit(e, async () => {
-            await api(`/admin/units/${unit.id}/invitations`, { body: { name, email, memberRole } });
-            return `Invitación enviada a ${email}`;
-          })
-        }
-      >
-        <label>Nombre<input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>Correo<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label>
-          Rol en la unidad
-          <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as MemberRole)}>
-            <option value="TITULAR">Titular</option>
-            <option value="CONVIVIENTE">Conviviente</option>
-          </select>
-        </label>
-        <p className="muted small" style={{ margin: 0 }}>Le llega un correo para crear su contraseña. La invitación vence en 7 días.</p>
-        {error && <p className="error">{error}</p>}
-        <button className="btn primary" disabled={sending}>{sending ? 'Enviando…' : 'Enviar invitación'}</button>
       </form>
     </Modal>
   );

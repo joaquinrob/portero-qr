@@ -44,7 +44,7 @@ export default function PlatformUsersPage() {
     const t = setTimeout(() => {
       setDebounced(q);
       setPage(1);
-    }, 250);
+    }, 300);
     return () => clearTimeout(t);
   }, [q]);
 

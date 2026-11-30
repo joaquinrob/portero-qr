@@ -35,6 +35,14 @@ export interface PendingInvitation {
   createdAt: string;
 }
 
+/** Listado paginado de la API. */
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface Unit {
   id: string;
   floor: string;

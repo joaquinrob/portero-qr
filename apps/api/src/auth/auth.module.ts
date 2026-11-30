@@ -6,6 +6,8 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordResetService } from './password-reset.service';
+import { RecaptchaGuard } from './recaptcha.guard';
+import { RecaptchaService } from './recaptcha.service';
 import { RolesGuard } from './roles.guard';
 
 @Global()
@@ -30,10 +32,12 @@ import { RolesGuard } from './roles.guard';
   providers: [
     AuthService,
     PasswordResetService,
+    RecaptchaService,
+    RecaptchaGuard,
     // Orden importante: primero autenticación, después perfiles.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [AuthService],
+  exports: [AuthService, RecaptchaService, RecaptchaGuard],
 })
 export class AuthModule {}

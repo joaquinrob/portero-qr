@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../auth/decorators';
 import { requireBuilding } from '../common/building-scope';
 import { InvitationsService } from '../invitations/invitations.service';
-import { BulkUnitsDto, CreateUnitDto, InviteResidentDto, UpdateUnitDto } from './dto';
+import { BulkUnitsDto, CreateUnitDto, InviteResidentDto, UnitsQuery, UpdateUnitDto } from './dto';
 import { UnitsService } from './units.service';
 
 @Roles(Role.BUILDING_ADMIN)
@@ -17,8 +17,13 @@ export class UnitsController {
   // ───────────── Unidades ─────────────
 
   @Get('units')
-  list(@CurrentUser() user: AuthUser, @Query('q') q?: string) {
-    return this.units.list(requireBuilding(user), q);
+  list(@CurrentUser() user: AuthUser, @Query() query: UnitsQuery) {
+    return this.units.listPage(requireBuilding(user), query);
+  }
+
+  @Get('units/:id')
+  detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.units.detail(requireBuilding(user), id);
   }
 
   @Post('units')
