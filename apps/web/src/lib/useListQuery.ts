@@ -12,7 +12,7 @@ export interface ListState<S extends string> {
 
 /**
  * Estado de un listado paginado (`?page=&limit=&sortBy=&order=&q=` mas filtros propios).
- * La búsqueda espera 250 ms y cualquier cambio de filtro vuelve a la página 1.
+ * La búsqueda espera 300 ms y cualquier cambio de filtro vuelve a la página 1.
  */
 export function useListQuery<S extends string>(initial: {
   sortBy: S;
@@ -31,7 +31,7 @@ export function useListQuery<S extends string>(initial: {
   const [filters, setFilters] = useState<Record<string, string>>(initial.filters ?? {});
 
   useEffect(() => {
-    const t = setTimeout(() => setState((s) => (s.q === search.trim() ? s : { ...s, q: search.trim(), page: 1 })), 250);
+    const t = setTimeout(() => setState((s) => (s.q === search.trim() ? s : { ...s, q: search.trim(), page: 1 })), 300);
     return () => clearTimeout(t);
   }, [search]);
 

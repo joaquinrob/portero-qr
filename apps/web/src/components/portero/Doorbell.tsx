@@ -36,7 +36,7 @@ export function Doorbell({ building, visitorToken, validatedAt, onRenew }: Props
           setError('');
         })
         .catch((err) => setError((err as Error).message));
-    }, 200);
+    }, 300);
     return () => clearTimeout(t);
   }, [search, visitorToken]);
 
