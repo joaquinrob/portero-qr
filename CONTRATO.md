@@ -1,8 +1,3 @@
-# CONTRATO · Portero virtual con QR (Grupo 26)
-
-> Pegar este archivo **y** `apps/api/prisma/schema.prisma` al inicio de cada conversación con la IA.
-> Si algo de acá cambia, se avisa al grupo y se actualiza en `dev` antes de seguir.
-
 ## 1. Estructura del repo
 
 ```
@@ -20,12 +15,12 @@ docker-compose.prod.yml   VPS (Caddy con HTTPS, api, web, postgres, respaldo dia
 
 ## 2. Perfiles (`Role`)
 
-| Role | Quién | Entra con |
-| --- | --- | --- |
-| `SYSTEM_ADMIN` | Administrador del sistema | email + contraseña |
-| `BUILDING_ADMIN` | Administración de un edificio (`user.buildingId`) | email + contraseña |
-| `RESIDENT` | Residente, miembro de una unidad (`UnitMember`) | email + contraseña |
-| *(visitante)* | Sin cuenta. Se identifica con `deviceId` + `visitorToken` | QR + ubicación |
+| Role             | Quién                                                     | Entra con          |
+| ---------------- | --------------------------------------------------------- | ------------------ |
+| `SYSTEM_ADMIN`   | Administrador del sistema                                 | email + contraseña |
+| `BUILDING_ADMIN` | Administración de un edificio (`user.buildingId`)         | email + contraseña |
+| `RESIDENT`       | Residente, miembro de una unidad (`UnitMember`)           | email + contraseña |
+| _(visitante)_    | Sin cuenta. Se identifica con `deviceId` + `visitorToken` | QR + ubicación     |
 
 ## 3. Autenticación
 
@@ -97,150 +92,160 @@ URL del cartel = `${PUBLIC_WEB_URL}/q/${token}`
 Leyenda de dueño: **J** = Joaquín, **JM** = Juan Manuel, **O** = Owen.
 
 ### Acceso · Módulo 01 (J)
-| Método | Ruta | Perfil | Cuerpo → Respuesta |
-| --- | --- | --- | --- |
-| GET | `/auth/captcha` | público | → `{ enabled, siteKey }` (clave pública de reCAPTCHA para la web) |
-| POST | `/auth/login` | público + captcha | `{ email, password, captchaToken }` → `{ accessToken, user }` |
-| GET | `/auth/me` | logueado | → `user` (+ `building`, `units`) |
-| POST | `/auth/change-password` | logueado | `{ currentPassword, newPassword }` → `{ ok }` |
-| POST | `/auth/forgot-password` | público + captcha | `{ email, captchaToken }` → `{ ok }` (siempre ok, no revela si existe) |
-| POST | `/auth/reset-password` | público | `{ token, password }` → `{ ok }` |
-| GET | `/invitations/:token` | público | → `{ email, name, role, building, unit }` |
-| POST | `/invitations/:token/accept` | público + captcha | `{ password, name?, captchaToken }` → `{ accessToken, user }` (es el registro) |
 
-**Captcha:** reCAPTCHA v2. Los endpoints marcados con *captcha* llevan `@UseGuards(RecaptchaGuard)` y el DTO extiende
+| Método | Ruta                         | Perfil            | Cuerpo → Respuesta                                                             |
+| ------ | ---------------------------- | ----------------- | ------------------------------------------------------------------------------ |
+| GET    | `/auth/captcha`              | público           | → `{ enabled, siteKey }` (clave pública de reCAPTCHA para la web)              |
+| POST   | `/auth/login`                | público + captcha | `{ email, password, captchaToken }` → `{ accessToken, user }`                  |
+| GET    | `/auth/me`                   | logueado          | → `user` (+ `building`, `units`)                                               |
+| POST   | `/auth/change-password`      | logueado          | `{ currentPassword, newPassword }` → `{ ok }`                                  |
+| POST   | `/auth/forgot-password`      | público + captcha | `{ email, captchaToken }` → `{ ok }` (siempre ok, no revela si existe)         |
+| POST   | `/auth/reset-password`       | público           | `{ token, password }` → `{ ok }`                                               |
+| GET    | `/invitations/:token`        | público           | → `{ email, name, role, building, unit }`                                      |
+| POST   | `/invitations/:token/accept` | público + captcha | `{ password, name?, captchaToken }` → `{ accessToken, user }` (es el registro) |
+
+**Captcha:** reCAPTCHA v2. Los endpoints marcados con _captcha_ llevan `@UseGuards(RecaptchaGuard)` y el DTO extiende
 `CaptchaDto` (`apps/api/src/auth/`). En la web, `<Captcha onChange onReady />` de `components/Captcha.tsx`.
 En desarrollo se usan las claves de prueba de Google (aceptan cualquier token, por ejemplo `"postman"`).
 
 ### Edificio · Módulo 07 (J) — perfil `BUILDING_ADMIN` (sobre su propio edificio)
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/admin/building` | → `Building` con contadores |
-| GET | `/admin/building/calls?days=7\|30\|90` | → `{ days, totals: { total, answered, missed }, daily: [{ day, total, answered, missed }] }` |
-| PATCH | `/admin/building` | `{ name?, address? }` |
-| PATCH | `/admin/building/location` | `{ latitude, longitude, radiusMeters }` (radio 10–500 m) |
-| PATCH | `/admin/building/lock` | `{ lockType, lockOpenSeconds, mqttTopic? }` |
-| GET | `/admin/building/qr` | → `{ url, token, qrVersion, regeneratedAt, svg }` |
-| POST | `/admin/building/qr/regenerate` | → igual que GET, con versión nueva |
-| GET | `/admin/units?q=&page=1&limit=10` | → `{ items: Unit[], total, page, pageSize }` con miembros e invitaciones pendientes |
-| GET | `/admin/units/export?format=xlsx\|pdf\|csv&q=` | todas las unidades que coinciden con `q` → archivo `unidades-AAAA-MM-DD.ext` (residentes, invitaciones, visitas 30 días, no molestar) |
-| GET | `/admin/units/:id` | ficha: `Unit` + miembros, invitaciones, `stats` (total y últimos 30 días) y `recentVisits` (10) |
-| POST | `/admin/units` | `{ floor, number }` |
-| POST | `/admin/units/bulk` | `{ floors: string[], numbers: string[] }` → crea todas las combinaciones |
-| PATCH | `/admin/units/:id` | `{ floor?, number? }` |
-| DELETE | `/admin/units/:id` | |
-| POST | `/admin/units/:id/invitations` | `{ email, name, memberRole }` → `Invitation` (manda correo) |
-| DELETE | `/admin/units/:id/members/:userId` | quita al residente de la unidad |
-| GET | `/admin/invitations` | → pendientes del edificio |
-| POST | `/admin/invitations/:id/resend` | nuevo token y nuevo correo |
-| DELETE | `/admin/invitations/:id` | revoca |
-| GET | `/admin/announcements` | → `Announcement[]` |
-| POST | `/admin/announcements` | `{ title, body, sendEmail? }` |
-| DELETE | `/admin/announcements/:id` | |
-| GET | `/announcements` | perfil `RESIDENT` → comunicados de su edificio |
+
+| Método | Ruta                                           | Cuerpo → Respuesta                                                                                                                    |
+| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/building`                              | → `Building` con contadores                                                                                                           |
+| GET    | `/admin/building/calls?days=7\|30\|90`         | → `{ days, totals: { total, answered, missed }, daily: [{ day, total, answered, missed }] }`                                          |
+| PATCH  | `/admin/building`                              | `{ name?, address? }`                                                                                                                 |
+| PATCH  | `/admin/building/location`                     | `{ latitude, longitude, radiusMeters }` (radio 10–500 m)                                                                              |
+| PATCH  | `/admin/building/lock`                         | `{ lockType, lockOpenSeconds, mqttTopic? }`                                                                                           |
+| GET    | `/admin/building/qr`                           | → `{ url, token, qrVersion, regeneratedAt, svg }`                                                                                     |
+| POST   | `/admin/building/qr/regenerate`                | → igual que GET, con versión nueva                                                                                                    |
+| GET    | `/admin/units?q=&page=1&limit=10`              | → `{ items: Unit[], total, page, pageSize }` con miembros e invitaciones pendientes                                                   |
+| GET    | `/admin/units/export?format=xlsx\|pdf\|csv&q=` | todas las unidades que coinciden con `q` → archivo `unidades-AAAA-MM-DD.ext` (residentes, invitaciones, visitas 30 días, no molestar) |
+| GET    | `/admin/units/:id`                             | ficha: `Unit` + miembros, invitaciones, `stats` (total y últimos 30 días) y `recentVisits` (10)                                       |
+| POST   | `/admin/units`                                 | `{ floor, number }`                                                                                                                   |
+| POST   | `/admin/units/bulk`                            | `{ floors: string[], numbers: string[] }` → crea todas las combinaciones                                                              |
+| PATCH  | `/admin/units/:id`                             | `{ floor?, number? }`                                                                                                                 |
+| DELETE | `/admin/units/:id`                             |                                                                                                                                       |
+| POST   | `/admin/units/:id/invitations`                 | `{ email, name, memberRole }` → `Invitation` (manda correo)                                                                           |
+| DELETE | `/admin/units/:id/members/:userId`             | quita al residente de la unidad                                                                                                       |
+| GET    | `/admin/invitations`                           | → pendientes del edificio                                                                                                             |
+| POST   | `/admin/invitations/:id/resend`                | nuevo token y nuevo correo                                                                                                            |
+| DELETE | `/admin/invitations/:id`                       | revoca                                                                                                                                |
+| GET    | `/admin/announcements`                         | → `Announcement[]`                                                                                                                    |
+| POST   | `/admin/announcements`                         | `{ title, body, sendEmail? }`                                                                                                         |
+| DELETE | `/admin/announcements/:id`                     |                                                                                                                                       |
+| GET    | `/announcements`                               | perfil `RESIDENT` → comunicados de su edificio                                                                                        |
 
 ### Plataforma · Módulo 09 (J) — perfil `SYSTEM_ADMIN`
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/platform/buildings?q=` | → `Building[]` con contadores |
-| POST | `/platform/buildings` | `{ name, address, adminEmail, adminName }` → crea edificio e invita a su administración |
-| GET | `/platform/buildings/:id` | detalle + administradores |
-| PATCH | `/platform/buildings/:id` | `{ name?, address?, active? }` |
-| POST | `/platform/buildings/:id/admins` | `{ email, name }` → invita otro administrador |
-| GET | `/platform/users?q=&role=&page=` | paginado |
-| PATCH | `/platform/users/:id` | `{ role?, active?, name? }` |
-| GET | `/platform/metrics?from=&to=` | → `{ totals, perBuilding, daily }`: llamadas, atendidas, perdidas, aperturas |
-| POST | `/platform/invitations/:id/resend` | reenvía invitación de administración |
-| DELETE | `/platform/invitations/:id` | anula invitación de administración |
+
+| Método | Ruta                               | Cuerpo → Respuesta                                                                      |
+| ------ | ---------------------------------- | --------------------------------------------------------------------------------------- |
+| GET    | `/platform/buildings?q=`           | → `Building[]` con contadores                                                           |
+| POST   | `/platform/buildings`              | `{ name, address, adminEmail, adminName }` → crea edificio e invita a su administración |
+| GET    | `/platform/buildings/:id`          | detalle + administradores                                                               |
+| PATCH  | `/platform/buildings/:id`          | `{ name?, address?, active? }`                                                          |
+| POST   | `/platform/buildings/:id/admins`   | `{ email, name }` → invita otro administrador                                           |
+| GET    | `/platform/users?q=&role=&page=`   | paginado                                                                                |
+| PATCH  | `/platform/users/:id`              | `{ role?, active?, name? }`                                                             |
+| GET    | `/platform/metrics?from=&to=`      | → `{ totals, perBuilding, daily }`: llamadas, atendidas, perdidas, aperturas            |
+| POST   | `/platform/invitations/:id/resend` | reenvía invitación de administración                                                    |
+| DELETE | `/platform/invitations/:id`        | anula invitación de administración                                                      |
 
 Las invitaciones se crean siempre con `InvitationsService.create()` (global, en `apps/api/src/invitations/`).
 El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CONVIVIENTE`.
 
 ### Portero · Módulo 02 (O) — visitante
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/public/qr/:token` | público → `{ building: { id, name, address, radiusMeters } }` o 403 `QR_INVALIDO` |
-| POST | `/public/validate` | público, `{ token, deviceId (uuid v4), latitude, longitude }` → `{ visitorToken, building: { …, distanceMeters } }` o 403 con `reason`: `QR_INVALIDO`, `DISPOSITIVO_BLOQUEADO`, `FUERA_DE_RADIO` (agrega `distanceMeters` y `radiusMeters`), `LIMITE_DE_LLAMADAS`. 503 si el edificio no tiene ubicación |
-| GET | `/public/units?q=` | `visitorToken` → `[{ id, label, displayText, dnd, hasResidents }]` ordenadas por piso. La búsqueda solo mira lo visible (piso, número, nombre o alias elegido), sin tildes ni "°". Nunca teléfonos ni emails |
-| POST | `/public/messages` | `visitorToken`, `{ unitId, visitId?, text }` → `Message` (`LEFT_MESSAGE`). **Implementado por JM** en `apps/api/src/calls/` porque dispara `message:left` y el push. Con `visitId`: la visita tiene que ser de ese dispositivo y unidad, ya terminada, y un solo mensaje por visita. Sin `visitId`: máximo 3 por unidad cada 10 min. Texto hasta 500 caracteres |
-| GET | `/public/guest-passes/:code` | `visitorToken` → `{ guestName, unitLabel, validFrom, validTo, status, usable }` (pase del mismo edificio) |
-| POST | `/public/guest-passes/:code/use` | `visitorToken` → `{ guestName, unitLabel, usedAt }`. Marca el pase como usado y manda push `guest` a la unidad |
+
+| Método | Ruta                             | Cuerpo → Respuesta                                                                                                                                                                                                                                                                                                                                              |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/public/qr/:token`              | público → `{ building: { id, name, address, radiusMeters } }` o 403 `QR_INVALIDO`                                                                                                                                                                                                                                                                               |
+| POST   | `/public/validate`               | público, `{ token, deviceId (uuid v4), latitude, longitude }` → `{ visitorToken, building: { …, distanceMeters } }` o 403 con `reason`: `QR_INVALIDO`, `DISPOSITIVO_BLOQUEADO`, `FUERA_DE_RADIO` (agrega `distanceMeters` y `radiusMeters`), `LIMITE_DE_LLAMADAS`. 503 si el edificio no tiene ubicación                                                        |
+| GET    | `/public/units?q=`               | `visitorToken` → `[{ id, label, displayText, dnd, hasResidents }]` ordenadas por piso. La búsqueda solo mira lo visible (piso, número, nombre o alias elegido), sin tildes ni "°". Nunca teléfonos ni emails                                                                                                                                                    |
+| POST   | `/public/messages`               | `visitorToken`, `{ unitId, visitId?, text }` → `Message` (`LEFT_MESSAGE`). **Implementado por JM** en `apps/api/src/calls/` porque dispara `message:left` y el push. Con `visitId`: la visita tiene que ser de ese dispositivo y unidad, ya terminada, y un solo mensaje por visita. Sin `visitId`: máximo 3 por unidad cada 10 min. Texto hasta 500 caracteres |
+| GET    | `/public/guest-passes/:code`     | `visitorToken` → `{ guestName, unitLabel, validFrom, validTo, status, usable }` (pase del mismo edificio)                                                                                                                                                                                                                                                       |
+| POST   | `/public/guest-passes/:code/use` | `visitorToken` → `{ guestName, unitLabel, usedAt }`. Marca el pase como usado y manda push `guest` a la unidad                                                                                                                                                                                                                                                  |
 
 Orden de validación: QR → bloqueo → distancia → límite por hora. Web: `/q/[token]` (`components/portero/`).
 
 ### Mi unidad · Módulo 04 (O) — perfil `RESIDENT`
+
 `?unitId=` es opcional en todas: solo hace falta si el residente vive en más de una unidad (por defecto, la primera).
 
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/me/unit` | → `{ id, label, displayMode, displayName, alias, displayText, dndEnabled, dndStart, dndEnd, dndActive, myRole, building }` |
-| PATCH | `/me/unit` | `{ displayMode?, displayName?, alias?, dndEnabled?, dndStart?, dndEnd? }` (horas `HH:mm` de Argentina; las dos vacías = todo el día; si inicio > fin cruza la medianoche) |
-| GET | `/me/unit/members` | → `{ unitId, canManage, members[], invitations[] }` |
-| POST | `/me/unit/members` | solo titular, `{ email, name }` → invitación `CONVIVIENTE` con `InvitationsService` |
-| DELETE | `/me/unit/members/:userId` | solo titular, solo convivientes (reusa `UnitsService.removeMember`) |
-| DELETE | `/me/unit/invitations/:id` | solo titular, anula una invitación pendiente de la unidad |
+| Método | Ruta                       | Cuerpo → Respuesta                                                                                                                                                        |
+| ------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/unit`                 | → `{ id, label, displayMode, displayName, alias, displayText, dndEnabled, dndStart, dndEnd, dndActive, myRole, building }`                                                |
+| PATCH  | `/me/unit`                 | `{ displayMode?, displayName?, alias?, dndEnabled?, dndStart?, dndEnd? }` (horas `HH:mm` de Argentina; las dos vacías = todo el día; si inicio > fin cruza la medianoche) |
+| GET    | `/me/unit/members`         | → `{ unitId, canManage, members[], invitations[] }`                                                                                                                       |
+| POST   | `/me/unit/members`         | solo titular, `{ email, name }` → invitación `CONVIVIENTE` con `InvitationsService`                                                                                       |
+| DELETE | `/me/unit/members/:userId` | solo titular, solo convivientes (reusa `UnitsService.removeMember`)                                                                                                       |
+| DELETE | `/me/unit/invitations/:id` | solo titular, anula una invitación pendiente de la unidad                                                                                                                 |
 
 ### Invitados · Módulo 05 (O) — perfil `RESIDENT` · entidad `GuestPass`
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/me/guest-passes?page&limit&sortBy&order&q&status&unitId` | paginado. `sortBy`: `createdAt`, `validFrom` (defecto), `validTo`, `guestName`, `code`. `status`: `ACTIVE`, `UPCOMING`, `EXPIRED`, `USED`, `REVOKED`. `q` busca por invitado o código |
-| GET | `/me/guest-passes/export?format=xlsx\|pdf\|csv` | mismo filtro que el listado → archivo |
-| GET | `/me/guest-passes/:id` | → pase con `unitLabel`, `status`, `createdBy` |
-| POST | `/me/guest-passes` | `{ guestName, validFrom, validTo, unitId? }` → pase con código de 6 caracteres (sin 0/O/1/I/L). Máx. 31 días, hasta 3 meses antes |
-| PATCH | `/me/guest-passes/:id` | `{ guestName?, validFrom?, validTo? }` (no si está usado o anulado) |
-| DELETE | `/me/guest-passes/:id` | baja lógica: queda `REVOKED` (`revokedAt`) |
+
+| Método | Ruta                                                       | Cuerpo → Respuesta                                                                                                                                                                    |
+| ------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/guest-passes?page&limit&sortBy&order&q&status&unitId` | paginado. `sortBy`: `createdAt`, `validFrom` (defecto), `validTo`, `guestName`, `code`. `status`: `ACTIVE`, `UPCOMING`, `EXPIRED`, `USED`, `REVOKED`. `q` busca por invitado o código |
+| GET    | `/me/guest-passes/export?format=xlsx\|pdf`                 | mismo filtro que el listado → archivo                                                                                                                                                 |
+| GET    | `/me/guest-passes/:id`                                     | → pase con `unitLabel`, `status`, `createdBy`                                                                                                                                         |
+| POST   | `/me/guest-passes`                                         | `{ guestName, validFrom, validTo, unitId? }` → pase con código de 6 caracteres (sin 0/O/1/I/L). Máx. 31 días, hasta 3 meses antes                                                     |
+| PATCH  | `/me/guest-passes/:id`                                     | `{ guestName?, validFrom?, validTo? }` (no si está usado o anulado)                                                                                                                   |
+| DELETE | `/me/guest-passes/:id`                                     | baja lógica: queda `REVOKED` (`revokedAt`)                                                                                                                                            |
 
 Un pase se usa una sola vez dentro de su horario. Lo ven todos los residentes de la unidad.
 
 ### Historial · Módulo 06 (O)
-| Método | Ruta | Perfil |
-| --- | --- | --- |
-| GET | `/me/visits?page&limit&sortBy&order&status&type&from&to&q&unitId` | `RESIDENT` · `sortBy`: `startedAt`, `status`, `type`, `distanceMeters`. Cada visita trae `messages`, `answeredBy` y `reported`. Sin `deviceId` ni coordenadas |
-| GET | `/me/messages?page&limit&unread&q&unitId` | `RESIDENT` · mensajes dejados (`LEFT_MESSAGE`) + `unreadCount` |
-| PATCH | `/me/messages/:id/read` | `RESIDENT` |
-| GET | `/admin/visits?page&limit&sortBy&order&status&type&from&to&unitId&deviceId&q` | `BUILDING_ADMIN` · con `deviceId`, `distanceMeters`, `reports` y `deviceBlocked` |
-| GET | `/admin/visits/export?format=xlsx\|pdf\|csv` | `BUILDING_ADMIN` · mismos filtros → archivo |
-| GET | `/admin/visits/:id` | `BUILDING_ADMIN` · ficha con mensajes, aperturas, reportes, dispositivo, `deviceVisits` y `deviceBlock` |
+
+| Método | Ruta                                                                          | Perfil                                                                                                                                                        |
+| ------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/visits?page&limit&sortBy&order&status&type&from&to&q&unitId`             | `RESIDENT` · `sortBy`: `startedAt`, `status`, `type`, `distanceMeters`. Cada visita trae `messages`, `answeredBy` y `reported`. Sin `deviceId` ni coordenadas |
+| GET    | `/me/messages?page&limit&unread&q&unitId`                                     | `RESIDENT` · mensajes dejados (`LEFT_MESSAGE`) + `unreadCount`                                                                                                |
+| PATCH  | `/me/messages/:id/read`                                                       | `RESIDENT`                                                                                                                                                    |
+| GET    | `/admin/visits?page&limit&sortBy&order&status&type&from&to&unitId&deviceId&q` | `BUILDING_ADMIN` · con `deviceId`, `distanceMeters`, `reports` y `deviceBlocked`                                                                              |
+| GET    | `/admin/visits/export?format=xlsx\|pdf`                                       | `BUILDING_ADMIN` · mismos filtros → archivo                                                                                                                   |
+| GET    | `/admin/visits/:id`                                                           | `BUILDING_ADMIN` · ficha con mensajes, aperturas, reportes, dispositivo, `deviceVisits` y `deviceBlock`                                                       |
 
 `from` (incluido) y `to` (excluido) en ISO 8601.
 
 ### Seguridad · Módulo 08 (O)
-| Método | Ruta | Perfil |
-| --- | --- | --- |
-| GET | `/admin/devices/blocked` | `BUILDING_ADMIN` → bloqueos vigentes con `visits` |
-| POST | `/admin/devices/:deviceId/block` `{ reason, expiresAt? }` | `BUILDING_ADMIN` · el dispositivo tiene que haber llamado al edificio; si ya estaba bloqueado se actualiza |
-| DELETE | `/admin/devices/:deviceId/block` | `BUILDING_ADMIN` · levanta el bloqueo (`liftedAt`) |
-| PATCH | `/admin/building/limits` `{ callLimitPerHour }` (1–60) | `BUILDING_ADMIN` |
-| POST | `/reports` `{ visitId, reason }` | `RESIDENT` · visita de su unidad, uno abierto por visita |
-| GET | `/platform/reports?page&limit&sortBy&order&status&buildingId&q` | `SYSTEM_ADMIN` · con `visit.unitLabel`, `deviceBlocked`, `deviceReports` |
-| PATCH | `/platform/reports/:id` `{ status }` | `SYSTEM_ADMIN` · `REVIEWED`, `DISMISSED` u `OPEN` (reabrir) |
-| GET | `/platform/devices/blocked?page&limit&sortBy&order&buildingId&q` | `SYSTEM_ADMIN` · bloqueos vigentes de todos los edificios |
+
+| Método | Ruta                                                             | Perfil                                                                                                     |
+| ------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/devices/blocked`                                         | `BUILDING_ADMIN` → bloqueos vigentes con `visits`                                                          |
+| POST   | `/admin/devices/:deviceId/block` `{ reason, expiresAt? }`        | `BUILDING_ADMIN` · el dispositivo tiene que haber llamado al edificio; si ya estaba bloqueado se actualiza |
+| DELETE | `/admin/devices/:deviceId/block`                                 | `BUILDING_ADMIN` · levanta el bloqueo (`liftedAt`)                                                         |
+| PATCH  | `/admin/building/limits` `{ callLimitPerHour }` (1–60)           | `BUILDING_ADMIN`                                                                                           |
+| POST   | `/reports` `{ visitId, reason }`                                 | `RESIDENT` · visita de su unidad, uno abierto por visita                                                   |
+| GET    | `/platform/reports?page&limit&sortBy&order&status&buildingId&q`  | `SYSTEM_ADMIN` · con `visit.unitLabel`, `deviceBlocked`, `deviceReports`                                   |
+| PATCH  | `/platform/reports/:id` `{ status }`                             | `SYSTEM_ADMIN` · `REVIEWED`, `DISMISSED` u `OPEN` (reabrir)                                                |
+| GET    | `/platform/devices/blocked?page&limit&sortBy&order&buildingId&q` | `SYSTEM_ADMIN` · bloqueos vigentes de todos los edificios                                                  |
 
 `AccessPolicyService` (global, `apps/api/src/security/`) concentra las reglas: bloqueo vigente, `callLimitPerHour`
 por dispositivo y edificio en la última hora, y "no molestar" de la unidad (`isDndActive` en `security/dnd.ts`).
 Lo usan `POST /public/validate` y `call:start`.
 
 ### Llamadas · Módulo 03 (JM)
-| Método | Ruta | Perfil |
-| --- | --- | --- |
-| GET | `/push/vapid-public-key` | público → `{ publicKey }` (503 si no hay claves VAPID) |
-| POST | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT` |
-| DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
-| GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
-| GET | `/doors` | `RESIDENT` → puertas activas `[{ id, name, isMain, openSeconds }]`, la principal primero. `[]` si el edificio no tiene cerradura |
-| POST | `/door/open` `{ visitId?, doorId? }` | `RESIDENT` → publica en MQTT → `{ eventId, visitId, doorId, doorName, seconds, confirmed }`. Sin `doorId`, la principal. 400 sin cerradura o puerta desactivada, 429 doble toque (4 s por puerta), 503 sin broker. **Implementado por JM** |
-| POST | `/dev/visitor-token` `{ qrToken, deviceId }` | público, **solo desarrollo** (404 con `NODE_ENV=production`) → `{ visitorToken, building, units }` sin validar ubicación. Para probar llamadas en `/dev/llamada` hasta que esté `/public/validate` |
+
+| Método | Ruta                                                     | Perfil                                                                                                                                                                                                                                     |
+| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/push/vapid-public-key`                                 | público → `{ publicKey }` (503 si no hay claves VAPID)                                                                                                                                                                                     |
+| POST   | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT`                                                                                                                                                                                                                                 |
+| DELETE | `/push/subscribe` `{ endpoint }`                         | `RESIDENT`                                                                                                                                                                                                                                 |
+| GET    | `/calls/ice-servers`                                     | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales)                                                                                                                                                              |
+| GET    | `/doors`                                                 | `RESIDENT` → puertas activas `[{ id, name, isMain, openSeconds }]`, la principal primero. `[]` si el edificio no tiene cerradura                                                                                                           |
+| POST   | `/door/open` `{ visitId?, doorId? }`                     | `RESIDENT` → publica en MQTT → `{ eventId, visitId, doorId, doorName, seconds, confirmed }`. Sin `doorId`, la principal. 400 sin cerradura o puerta desactivada, 429 doble toque (4 s por puerta), 503 sin broker. **Implementado por JM** |
+| POST   | `/dev/visitor-token` `{ qrToken, deviceId }`             | público, **solo desarrollo** (404 con `NODE_ENV=production`) → `{ visitorToken, building, units }` sin validar ubicación. Para probar llamadas en `/dev/llamada` hasta que esté `/public/validate`                                         |
 
 ### Puertas · Módulo 03 (JM) — perfil `BUILDING_ADMIN` · entidad `Door`
-| Método | Ruta | Cuerpo → Respuesta |
-| --- | --- | --- |
-| GET | `/admin/doors?page&limit&sortBy&order&q&active` | paginado. `sortBy`: `name` (defecto, `asc`), `createdAt`, `openSeconds`, `lastSeenAt`. `q` busca en nombre, ubicación y tópico. `active=true\|false`. Cada ítem trae `opens30d` y `lastOpenedAt` |
-| GET | `/admin/doors/export?format=xlsx\|pdf\|csv` | mismos filtros → archivo. El CSV va con `;` y BOM UTF-8 (lo abre bien Excel en español) |
-| GET | `/admin/doors/:id` | ficha: puerta + `stats { total, confirmed, last30Days, bySource }` + `recentOpens` (20, con quién abrió y la visita) |
-| POST | `/admin/doors` | `{ name, location?, mqttTopic?, openSeconds? (1–60), isMain?, active? }` → ficha. Sin tópico se arma `portero/edificio/{id}/puerta/{nombre}`. 409 nombre repetido en el edificio o tópico usado por otra puerta |
-| PATCH | `/admin/doors/:id` | mismos campos, opcionales. `isMain: true` desmarca la anterior; la principal no se desmarca (se elige otra). Desactivar la principal pasa la marca a otra activa |
-| DELETE | `/admin/doors/:id` | baja física; sus aperturas quedan con `doorName`. No se puede borrar la última puerta del edificio |
-| POST | `/admin/doors/:id/open` | "Probar apertura" (origen `ADMIN`), aunque esté desactivada → igual que `/door/open` |
+
+| Método | Ruta                                            | Cuerpo → Respuesta                                                                                                                                                                                              |
+| ------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/doors?page&limit&sortBy&order&q&active` | paginado. `sortBy`: `name` (defecto, `asc`), `createdAt`, `openSeconds`, `lastSeenAt`. `q` busca en nombre, ubicación y tópico. `active=true\|false`. Cada ítem trae `opens30d` y `lastOpenedAt`                |
+| GET    | `/admin/doors/export?format=xlsx\|pdf\|csv`     | mismos filtros → archivo. El CSV va con `;` y BOM UTF-8 (lo abre bien Excel en español)                                                                                                                         |
+| GET    | `/admin/doors/:id`                              | ficha: puerta + `stats { total, confirmed, last30Days, bySource }` + `recentOpens` (20, con quién abrió y la visita)                                                                                            |
+| POST   | `/admin/doors`                                  | `{ name, location?, mqttTopic?, openSeconds? (1–60), isMain?, active? }` → ficha. Sin tópico se arma `portero/edificio/{id}/puerta/{nombre}`. 409 nombre repetido en el edificio o tópico usado por otra puerta |
+| PATCH  | `/admin/doors/:id`                              | mismos campos, opcionales. `isMain: true` desmarca la anterior; la principal no se desmarca (se elige otra). Desactivar la principal pasa la marca a otra activa                                                |
+| DELETE | `/admin/doors/:id`                              | baja física; sus aperturas quedan con `doorName`. No se puede borrar la última puerta del edificio                                                                                                              |
+| POST   | `/admin/doors/:id/open`                         | "Probar apertura" (origen `ADMIN`), aunque esté desactivada → igual que `/door/open`                                                                                                                            |
 
 Una sola puerta principal por edificio: es la que se abre desde una llamada. Un edificio sin puertas recibe una
 "Entrada principal" con el tópico y los segundos de Cerradura la primera vez que se usa. `Building.lockType`
@@ -262,22 +267,22 @@ primera puerta. Web: `/admin/puertas` y `/admin/puertas/[id]`.
   `getDeviceId()` en `apps/web/src/lib/device.ts`.
 - Salas: `unit:{unitId}` (residentes de la unidad), `visit:{visitId}` (visitante + quien atiende), `building:{buildingId}`.
 
-| Evento | Dirección | Payload |
-| --- | --- | --- |
-| `call:start` | visitante → server | `{ unitId, type: 'VOICE'\|'VIDEO'\|'RING', text? }` → ack `{ visitId }` o `{ error }` |
-| `call:incoming` | server → `unit:{id}` | `{ visitId, unitLabel, type, text?, startedAt }` |
-| `call:accept` | residente → server | `{ visitId }` |
-| `call:accepted` | server → `visit:{id}` + `unit:{id}` | `{ visitId, answeredBy: { name } }` (a la unidad para que dejen de sonar los otros teléfonos) |
-| `call:reject` | residente → server | `{ visitId }` |
-| `call:cancel` | visitante → server | `{ visitId }` |
-| `call:end` | cualquiera → server | `{ visitId }` |
-| `call:ended` | server → `visit:{id}` + `unit:{id}` | `{ visitId, status }` |
-| `webrtc:offer` / `webrtc:answer` | ambos | `{ visitId, sdp }` |
-| `webrtc:ice` | ambos | `{ visitId, candidate }` |
-| `message:quick` | residente → server → visitante | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`) |
-| `message:left` | server → `unit:{id}` | `Message` + `unitLabel` |
-| `door:open` | residente → server | `{ visitId, doorId? }` → ack `{ eventId, doorId, doorName, seconds }`. Solo quien atendió, durante la llamada o hasta 2 min después de cortar. Sin `doorId`, la principal |
-| `door:opened` | server → residente que abrió + visitante de esa visita | `{ visitId \| null, eventId, doorId, doorName, seconds, confirmed }`: primero `confirmed: false` (salió la orden) y `true` cuando la cerradura responde. Le llega al visitante aunque ya haya cortado |
+| Evento                           | Dirección                                              | Payload                                                                                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `call:start`                     | visitante → server                                     | `{ unitId, type: 'VOICE'\|'VIDEO'\|'RING', text? }` → ack `{ visitId }` o `{ error }`                                                                                                                 |
+| `call:incoming`                  | server → `unit:{id}`                                   | `{ visitId, unitLabel, type, text?, startedAt }`                                                                                                                                                      |
+| `call:accept`                    | residente → server                                     | `{ visitId }`                                                                                                                                                                                         |
+| `call:accepted`                  | server → `visit:{id}` + `unit:{id}`                    | `{ visitId, answeredBy: { name } }` (a la unidad para que dejen de sonar los otros teléfonos)                                                                                                         |
+| `call:reject`                    | residente → server                                     | `{ visitId }`                                                                                                                                                                                         |
+| `call:cancel`                    | visitante → server                                     | `{ visitId }`                                                                                                                                                                                         |
+| `call:end`                       | cualquiera → server                                    | `{ visitId }`                                                                                                                                                                                         |
+| `call:ended`                     | server → `visit:{id}` + `unit:{id}`                    | `{ visitId, status }`                                                                                                                                                                                 |
+| `webrtc:offer` / `webrtc:answer` | ambos                                                  | `{ visitId, sdp }`                                                                                                                                                                                    |
+| `webrtc:ice`                     | ambos                                                  | `{ visitId, candidate }`                                                                                                                                                                              |
+| `message:quick`                  | residente → server → visitante                         | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`)                                                                                                                |
+| `message:left`                   | server → `unit:{id}`                                   | `Message` + `unitLabel`                                                                                                                                                                               |
+| `door:open`                      | residente → server                                     | `{ visitId, doorId? }` → ack `{ eventId, doorId, doorName, seconds }`. Solo quien atendió, durante la llamada o hasta 2 min después de cortar. Sin `doorId`, la principal                             |
+| `door:opened`                    | server → residente que abrió + visitante de esa visita | `{ visitId \| null, eventId, doorId, doorName, seconds, confirmed }`: primero `confirmed: false` (salió la orden) y `true` cuando la cerradura responde. Le llega al visitante aunque ya haya cortado |
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
 
@@ -344,20 +349,20 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 
 ## 10. Variables de entorno (`apps/api/.env`, ver `sample.env`)
 
-| Variable | Ejemplo |
-| --- | --- |
-| `DATABASE_URL` | `postgresql://portero:portero@localhost:5432/portero` |
-| `JWT_SECRET` / `JWT_EXPIRES_IN` | cadena larga / `7d` |
-| `QR_SECRET` | cadena larga, distinta del JWT |
-| `PUBLIC_WEB_URL` | `http://localhost:3000` |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | `localhost` / `1025` / / / `Portero QR <no-responder@portero.local>` |
-| `MQTT_URL` | `mqtt://localhost:1883` |
-| `MQTT_USERNAME` / `MQTT_PASSWORD` | opcionales (Mosquitto con `password_file`) |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | (JM) |
-| `TURN_URL` / `TURN_SECRET` | `turn:dominio:3478` (separar con comas) / secreto de coturn (`use-auth-secret`). Vacíos = solo STUN |
-| `STUN_URL` | opcional, por defecto `stun:stun.l.google.com:19302` |
-| `CORS_ORIGIN` | `http://localhost:3000` |
-| `RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET` | claves de reCAPTCHA v2 (en `sample.env` van las de prueba de Google). Secreto vacío = captcha apagado |
+| Variable                                                            | Ejemplo                                                                                               |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                      | `postgresql://portero:portero@localhost:5432/portero`                                                 |
+| `JWT_SECRET` / `JWT_EXPIRES_IN`                                     | cadena larga / `7d`                                                                                   |
+| `QR_SECRET`                                                         | cadena larga, distinta del JWT                                                                        |
+| `PUBLIC_WEB_URL`                                                    | `http://localhost:3000`                                                                               |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | `localhost` / `1025` / / / `Portero QR <no-responder@portero.local>`                                  |
+| `MQTT_URL`                                                          | `mqtt://localhost:1883`                                                                               |
+| `MQTT_USERNAME` / `MQTT_PASSWORD`                                   | opcionales (Mosquitto con `password_file`)                                                            |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`          | (JM)                                                                                                  |
+| `TURN_URL` / `TURN_SECRET`                                          | `turn:dominio:3478` (separar con comas) / secreto de coturn (`use-auth-secret`). Vacíos = solo STUN   |
+| `STUN_URL`                                                          | opcional, por defecto `stun:stun.l.google.com:19302`                                                  |
+| `CORS_ORIGIN`                                                       | `http://localhost:3000`                                                                               |
+| `RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET`                           | claves de reCAPTCHA v2 (en `sample.env` van las de prueba de Google). Secreto vacío = captcha apagado |
 
 Web (`apps/web/.env.local`, ver `apps/web/sample.env`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa el rewrite `/api`),
 `API_INTERNAL_URL` (adónde reenvía el rewrite) y `NEXT_PUBLIC_MQTT_WS_URL` (simulador de cerradura).
