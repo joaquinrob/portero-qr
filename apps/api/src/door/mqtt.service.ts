@@ -71,6 +71,11 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  unsubscribe(topic: string) {
+    if (!this.client || !this.subscribed.delete(topic)) return;
+    this.client.unsubscribe(topic);
+  }
+
   /** QoS 1: el broker confirma que recibió la orden. No se retiene (una orden vieja no abre la puerta). */
   async publish(topic: string, payload: unknown) {
     if (!this.client?.connected) throw new Error('Sin conexión con el broker MQTT');

@@ -370,13 +370,17 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
   /** Abrir la puerta durante la llamada (o hasta 2 min después de cortar). Ver DoorService. */
   @SubscribeMessage('door:open')
-  openDoor(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<Ack<{ eventId: string; seconds: number }>> {
+  openDoor(@ConnectedSocket() socket: Socket, @MessageBody() body: unknown): Promise<Ack<{ eventId: string; doorId: string; doorName: string; seconds: number }>> {
     return this.handle(async () => {
       const peer = peerOf(socket);
       if (peer?.kind !== 'resident') throw new CallError('Solo los residentes pueden abrir la puerta');
       try {
-        const opened = await this.door.open(peer.userId, readVisitId(body));
-        return { eventId: opened.eventId, seconds: opened.seconds };
+        const doorId = (body as { doorId?: unknown }).doorId;
+        const opened = await this.door.open(peer.userId, {
+          visitId: readVisitId(body),
+          doorId: typeof doorId === 'string' && doorId ? doorId : null,
+        });
+        return { eventId: opened.eventId, doorId: opened.doorId, doorName: opened.doorName, seconds: opened.seconds };
       } catch (err) {
         if (err instanceof DoorError) throw new CallError(err.message);
         throw err;
@@ -386,7 +390,14 @@ export class CallsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
   /** `door:opened` al residente que abrió y, si fue por una visita, al visitante (aunque ya haya cortado). */
   private async notifyDoorOpened(e: DoorOpened) {
-    const payload = { visitId: e.visitId, eventId: e.eventId, seconds: e.seconds, confirmed: e.confirmed };
+    const payload = {
+      visitId: e.visitId,
+      eventId: e.eventId,
+      doorId: e.doorId,
+      doorName: e.doorName,
+      seconds: e.seconds,
+      confirmed: e.confirmed,
+    };
     let target = this.server.to(room.user(e.userId));
     if (e.visitId) {
       const live = this.calls.get(e.visitId);
