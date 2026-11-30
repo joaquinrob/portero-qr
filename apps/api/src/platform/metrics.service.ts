@@ -1,17 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, Role, VisitStatus } from '@prisma/client';
+import { Role, VisitStatus } from '@prisma/client';
+import { dailyCalls } from '../common/daily-calls';
 import { PrismaService } from '../prisma/prisma.service';
 
 const DAY = 24 * 60 * 60 * 1000;
-const TZ = 'America/Argentina/Buenos_Aires';
-
-interface DailyRow {
-  day: string;
-  total: bigint;
-  answered: bigint;
-  missed: bigint;
-}
-
 @Injectable()
 export class MetricsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -38,14 +30,7 @@ export class MetricsService {
           where: { liftedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
         }),
         // Serie diaria en hora argentina (agrupar en SQL evita traer todas las visitas)
-        this.prisma.$queryRaw<DailyRow[]>(Prisma.sql`
-          SELECT to_char(date_trunc('day', "startedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS day,
-                 COUNT(*) AS total,
-                 COUNT(*) FILTER (WHERE status = 'ANSWERED') AS answered,
-                 COUNT(*) FILTER (WHERE status = 'MISSED') AS missed
-          FROM "Visit"
-          WHERE "startedAt" BETWEEN ${from} AND ${to}
-          GROUP BY 1 ORDER BY 1`),
+        dailyCalls(this.prisma, from, to),
       ]);
 
     const count = (s: VisitStatus) => byStatus.find((x) => x.status === s)?._count ?? 0;
@@ -71,22 +56,6 @@ export class MetricsService {
       })
       .sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name, 'es'));
 
-    // Rellenar los días sin visitas para que el gráfico no tenga huecos
-    const byDay = new Map(daily.map((d) => [d.day, d]));
-    const series: { day: string; total: number; answered: number; missed: number }[] = [];
-    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
-    for (let t = from.getTime(); t <= to.getTime() + DAY / 2; t += DAY) {
-      const day = fmt.format(new Date(t));
-      if (series.at(-1)?.day === day) continue;
-      const row = byDay.get(day);
-      series.push({
-        day,
-        total: Number(row?.total ?? 0),
-        answered: Number(row?.answered ?? 0),
-        missed: Number(row?.missed ?? 0),
-      });
-    }
-
     const roleCount = (r: Role) => usersByRole.find((x) => x.role === r)?._count ?? 0;
 
     return {
@@ -107,7 +76,7 @@ export class MetricsService {
         activeBlocks,
       },
       perBuilding,
-      daily: series,
+      daily,
     };
   }
 }

@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../auth/decorators';
 import { requireBuilding } from '../common/building-scope';
+import { dailyCalls } from '../common/daily-calls';
 import { PrismaService } from '../prisma/prisma.service';
 import { BuildingsService } from './buildings.service';
-import { UpdateBuildingDto, UpdateLocationDto, UpdateLockDto } from './dto';
+import { CallsRangeDto, UpdateBuildingDto, UpdateLocationDto, UpdateLockDto } from './dto';
 import { QrService } from './qr.service';
 
 @Roles(Role.BUILDING_ADMIN)
@@ -19,6 +20,16 @@ export class AdminBuildingController {
   @Get()
   get(@CurrentUser() user: AuthUser) {
     return this.buildings.getOverview(requireBuilding(user));
+  }
+
+  /** Llamadas por día del edificio para el gráfico del inicio (`?days=7|30|90`). */
+  @Get('calls')
+  async calls(@CurrentUser() user: AuthUser, @Query() query: CallsRangeDto) {
+    const to = new Date();
+    const from = new Date(to.getTime() - query.days * 24 * 60 * 60 * 1000);
+    const daily = await dailyCalls(this.prisma, from, to, requireBuilding(user));
+    const sum = (k: 'total' | 'answered' | 'missed') => daily.reduce((acc, d) => acc + d[k], 0);
+    return { days: query.days, totals: { total: sum('total'), answered: sum('answered'), missed: sum('missed') }, daily };
   }
 
   @Patch()
