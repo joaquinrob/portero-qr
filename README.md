@@ -94,7 +94,12 @@ funcionan con `http://` salvo en `localhost`.
 
 ## Deploy
 
-Ver [`DEPLOY.md`](DEPLOY.md): VPS con Docker Compose, HTTPS automático con Caddy y respaldo diario.
+En producción corre en **Render + Neon** y se despliega solo con cada push a `main`:
+
+- Web: <https://portero-qr-g26-web.onrender.com>
+- API: <https://portero-qr-g26-api.onrender.com/api/health>
+
+Ver [`DEPLOY.md`](DEPLOY.md): cómo crear los servicios, el respaldo diario con GitHub Actions y la alternativa en un VPS propio.
 
 ## Stack
 
