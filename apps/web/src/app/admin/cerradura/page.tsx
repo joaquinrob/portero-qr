@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { PageHead } from '@/components/Shell';
 import { api } from '@/lib/api';
@@ -58,18 +59,10 @@ export default function LockPage() {
           </label>
 
           {enabled && (
-            <>
-              <label>
-                Tiempo de apertura: <b>{seconds} s</b>
-                <input type="range" min={1} max={30} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} />
-                <span className="small muted">Cuánto tiempo queda liberada la puerta después de la orden.</span>
-              </label>
-              <label>
-                Tópico MQTT (opcional)
-                <input placeholder={building.mqttTopicEffective} value={topic} onChange={(e) => setTopic(e.target.value)} />
-                <span className="small muted">Dejalo vacío para usar el tópico por defecto del edificio.</span>
-              </label>
-            </>
+            <p className="small muted" style={{ margin: 0 }}>
+              El tópico MQTT y el tiempo de apertura se configuran en cada puerta, en{' '}
+              <Link href="/admin/puertas">Puertas</Link>.
+            </p>
           )}
 
           <div className="row">
@@ -83,29 +76,20 @@ export default function LockPage() {
           <h3>Cómo se instala</h3>
           <ol className="small" style={{ paddingLeft: 18, margin: 0 }}>
             <li>Se conecta un módulo relé a la cerradura eléctrica existente.</li>
-            <li>Un ESP32 con WiFi se suscribe al tópico de abajo.</li>
+            <li>Un ESP32 con WiFi se suscribe al tópico de la puerta.</li>
             <li>Cuando el residente toca <b>Abrir puerta</b>, el servidor publica la orden y el relé libera la puerta.</li>
           </ol>
           <div className="small">
-            <div className="muted">Tópico de órdenes</div>
-            <code style={{ wordBreak: 'break-all' }}>{topic.trim() || building.mqttTopicEffective}</code>
-          </div>
-          <div className="small">
             <div className="muted">Mensaje que recibe</div>
-            <code>{`{ "cmd": "open", "seconds": ${seconds} }`}</code>
+            <code>{'{ "cmd": "open", "seconds": 5 }'}</code>
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            Sin el módulo instalado se puede probar con el simulador de cerradura: abrilo en otra pantalla
-            (una tablet o la compu de la portería) y cuando un residente abra, muestra &quot;Puerta abierta&quot;.
+            Cada puerta (entrada, cochera…) tiene su propio ESP32 y su tópico. Sin el módulo instalado se puede
+            probar con el simulador de cerradura desde la ficha de cada puerta.
           </p>
-          <a
-            className="btn small"
-            href={`/simulador/cerradura?topic=${encodeURIComponent(topic.trim() || building.mqttTopicEffective)}`}
-            target="_blank"
-            rel="noopener"
-          >
-            Abrir simulador
-          </a>
+          <Link className="btn small" href="/admin/puertas">
+            Ver puertas
+          </Link>
         </div>
       </div>
     </>

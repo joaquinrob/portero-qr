@@ -1,8 +1,15 @@
 import { StreamableFile } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { toCsv } from './csv';
 
-export type ExportFormat = 'xlsx' | 'pdf';
+export type ExportFormat = 'xlsx' | 'pdf' | 'csv';
+
+const CONTENT_TYPE: Record<ExportFormat, string> = {
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv; charset=utf-8',
+};
 
 export interface ExportColumn<T> {
   header: string;
@@ -20,10 +27,9 @@ export interface ExportOptions<T> {
 
 /** Arma el reporte en el formato pedido y lo devuelve listo para descargar. */
 export async function exportFile<T>(format: ExportFormat, opts: ExportOptions<T>): Promise<StreamableFile> {
-  const buffer = format === 'pdf' ? await toPdf(opts) : await toXlsx(opts);
+  const buffer = format === 'pdf' ? await toPdf(opts) : format === 'csv' ? toCsv(opts) : await toXlsx(opts);
   return new StreamableFile(buffer, {
-    type:
-      format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    type: CONTENT_TYPE[format],
     disposition: `attachment; filename="${opts.fileName}.${format}"`,
     length: buffer.length,
   });

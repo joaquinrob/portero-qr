@@ -31,3 +31,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Resultados de los tests de pantalla (Playwright)
+apps/web/e2e/report/
+apps/web/e2e/results/

@@ -59,6 +59,12 @@ enum LockType {
   MQTT_RELAY // ESP32 + relé por MQTT (o simulador)
 }
 
+// Último estado que informó la cerradura de una puerta por {tópico}/estado
+enum DoorLockState {
+  OPEN
+  CLOSED
+}
+
 enum ReportStatus {
   OPEN
   REVIEWED
@@ -172,6 +178,7 @@ model Building {
   deviceBlocks  DeviceBlock[]
   reports       AbuseReport[]
   doorEvents    DoorOpenEvent[]
+  doors         Door[]
 }
 
 model Unit {
@@ -306,11 +313,37 @@ model DoorOpenEvent {
   user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   visitId    String?
   visit      Visit?         @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  doorId     String?
+  door       Door?          @relation(fields: [doorId], references: [id], onDelete: SetNull)
+  doorName   String?        // copia del nombre: el historial se entiende aunque borren la puerta
   source     DoorOpenSource
   confirmed  Boolean        @default(false) // true cuando la cerradura responde por MQTT
   createdAt  DateTime       @default(now())
 
   @@index([buildingId, createdAt])
+  @@index([doorId, createdAt])
+}
+
+// Puertas del edificio con cerradura eléctrica (Módulo 03, JM). Cada una escucha su propio tópico MQTT.
+// Building.lockType sigue siendo el interruptor general: con NONE no se abre ninguna.
+model Door {
+  id          String         @id @default(cuid())
+  buildingId  String
+  building    Building       @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  name        String         // "Entrada principal", "Cochera"
+  location    String?        // referencia para la administración: "Planta baja, sobre la avenida"
+  mqttTopic   String         @unique
+  openSeconds Int            @default(5)
+  isMain      Boolean        @default(false) // la que se abre desde una llamada del portero
+  active      Boolean        @default(true)
+  lastState   DoorLockState?
+  lastSeenAt  DateTime?      // último mensaje de la cerradura en {tópico}/estado
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  openEvents DoorOpenEvent[]
+
+  @@unique([buildingId, name])
 }
 
 // ─────────────────────────── Módulo 05 · Invitados ───────────────────────────

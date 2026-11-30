@@ -57,7 +57,11 @@ La petición **Ingresar** guarda el token solo y el resto lo usa. Más detalle e
 pnpm lint        # ESLint en la API y la web
 pnpm typecheck   # TypeScript sin compilar
 pnpm test        # tests unitarios de la API (jest)
+pnpm --filter web test:e2e   # tests de pantalla (Playwright), con la API, la web y docker levantados
 ```
+
+Los tests de pantalla usan el Edge instalado en Windows. En otro sistema:
+`pnpm --filter web exec playwright install chromium` y correrlos con `E2E_BROWSER=chromium`.
 
 ## Probar la API
 

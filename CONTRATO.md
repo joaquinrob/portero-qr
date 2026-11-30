@@ -226,8 +226,25 @@ Lo usan `POST /public/validate` y `call:start`.
 | POST | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT` |
 | DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
 | GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
-| POST | `/door/open` `{ visitId? }` | `RESIDENT` → publica en MQTT → `{ eventId, visitId, seconds, confirmed }`. 400 sin cerradura, 429 doble toque (4 s), 503 sin broker. **Implementado por JM** |
+| GET | `/doors` | `RESIDENT` → puertas activas `[{ id, name, isMain, openSeconds }]`, la principal primero. `[]` si el edificio no tiene cerradura |
+| POST | `/door/open` `{ visitId?, doorId? }` | `RESIDENT` → publica en MQTT → `{ eventId, visitId, doorId, doorName, seconds, confirmed }`. Sin `doorId`, la principal. 400 sin cerradura o puerta desactivada, 429 doble toque (4 s por puerta), 503 sin broker. **Implementado por JM** |
 | POST | `/dev/visitor-token` `{ qrToken, deviceId }` | público, **solo desarrollo** (404 con `NODE_ENV=production`) → `{ visitorToken, building, units }` sin validar ubicación. Para probar llamadas en `/dev/llamada` hasta que esté `/public/validate` |
+
+### Puertas · Módulo 03 (JM) — perfil `BUILDING_ADMIN` · entidad `Door`
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/admin/doors?page&limit&sortBy&order&q&active` | paginado. `sortBy`: `name` (defecto, `asc`), `createdAt`, `openSeconds`, `lastSeenAt`. `q` busca en nombre, ubicación y tópico. `active=true\|false`. Cada ítem trae `opens30d` y `lastOpenedAt` |
+| GET | `/admin/doors/export?format=xlsx\|pdf\|csv` | mismos filtros → archivo. El CSV va con `;` y BOM UTF-8 (lo abre bien Excel en español) |
+| GET | `/admin/doors/:id` | ficha: puerta + `stats { total, confirmed, last30Days, bySource }` + `recentOpens` (20, con quién abrió y la visita) |
+| POST | `/admin/doors` | `{ name, location?, mqttTopic?, openSeconds? (1–60), isMain?, active? }` → ficha. Sin tópico se arma `portero/edificio/{id}/puerta/{nombre}`. 409 nombre repetido en el edificio o tópico usado por otra puerta |
+| PATCH | `/admin/doors/:id` | mismos campos, opcionales. `isMain: true` desmarca la anterior; la principal no se desmarca (se elige otra). Desactivar la principal pasa la marca a otra activa |
+| DELETE | `/admin/doors/:id` | baja física; sus aperturas quedan con `doorName`. No se puede borrar la última puerta del edificio |
+| POST | `/admin/doors/:id/open` | "Probar apertura" (origen `ADMIN`), aunque esté desactivada → igual que `/door/open` |
+
+Una sola puerta principal por edificio: es la que se abre desde una llamada. Un edificio sin puertas recibe una
+"Entrada principal" con el tópico y los segundos de Cerradura la primera vez que se usa. `Building.lockType`
+sigue siendo el interruptor general; `Building.mqttTopic` y `lockOpenSeconds` quedan solo como valores de esa
+primera puerta. Web: `/admin/puertas` y `/admin/puertas/[id]`.
 
 ## 7. Socket.IO (JM)
 
@@ -258,8 +275,8 @@ Lo usan `POST /public/validate` y `call:start`.
 | `webrtc:ice` | ambos | `{ visitId, candidate }` |
 | `message:quick` | residente → server → visitante | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`) |
 | `message:left` | server → `unit:{id}` | `Message` + `unitLabel` |
-| `door:open` | residente → server | `{ visitId }` → ack `{ eventId, seconds }`. Solo quien atendió, durante la llamada o hasta 2 min después de cortar |
-| `door:opened` | server → residente que abrió + visitante de esa visita | `{ visitId \| null, eventId, seconds, confirmed }`: primero `confirmed: false` (salió la orden) y `true` cuando la cerradura responde. Le llega al visitante aunque ya haya cortado |
+| `door:open` | residente → server | `{ visitId, doorId? }` → ack `{ eventId, doorId, doorName, seconds }`. Solo quien atendió, durante la llamada o hasta 2 min después de cortar. Sin `doorId`, la principal |
+| `door:opened` | server → residente que abrió + visitante de esa visita | `{ visitId \| null, eventId, doorId, doorName, seconds, confirmed }`: primero `confirmed: false` (salió la orden) y `true` cuando la cerradura responde. Le llega al visitante aunque ya haya cortado |
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
 
@@ -298,18 +315,23 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 ## 8. MQTT (apertura remota, JM)
 
 - Broker: Mosquitto (`MQTT_URL`, por defecto `mqtt://localhost:1883`).
-- Tópico de orden: `Building.mqttTopic` o, si es null, `portero/edificio/{buildingId}/cerradura`.
-  Payload: `{ "cmd": "open", "seconds": lockOpenSeconds, "visitId": "...", "ts": 1732800000000 }`
-- Tópico de confirmación: `{tópico}/estado` → `{ "state": "open" | "closed", "ts": ... }`
+- Tópico de orden: `Door.mqttTopic` (uno por puerta, único). La migración `doors` convirtió la cerradura de cada
+  edificio en su "Entrada principal" con el mismo tópico (`Building.mqttTopic` o `portero/edificio/{buildingId}/cerradura`),
+  así un ESP32 ya instalado sigue andando. Reglas del tópico en `apps/api/src/door/door-topic.ts` (sin `+`, `#`, `$`
+  ni `/estado` al final).
+  Payload: `{ "cmd": "open", "seconds": Door.openSeconds, "visitId": "..." | null, "ts": 1732800000000 }`
+- Tópico de estado: `{tópico}/estado` → `{ "state": "open" | "closed", "ts": ... }`. Cada mensaje actualiza
+  `Door.lastState` y `Door.lastSeenAt` (se ven en la tabla y la ficha).
 - Solo se permite abrir si `Building.lockType !== 'NONE'`. Cada apertura crea un `DoorOpenEvent`
   (`RESIDENT_CALL` con visita, `RESIDENT_APP` desde el botón de inicio) y marca `Visit.doorOpened`.
   La orden se publica con QoS 1 y sin `retain` (una orden vieja nunca abre la puerta al reconectar la cerradura).
 - Confirmación: el primer `{ state: 'open' }` en `{tópico}/estado` dentro de los 15 s confirma la última orden
-  pendiente del edificio (`DoorOpenEvent.confirmed = true`) y se avisa con `door:opened`.
-- Código: `apps/api/src/door/` (`DoorService.open(userId, visitId?)`, `MqttService`). Web: botón en la pantalla de
-  llamada (`ResidentCalls`) y `DoorButton` en el inicio del residente (solo aparece si el edificio tiene cerradura).
+  pendiente de esa puerta (`DoorOpenEvent.confirmed = true`) y se avisa con `door:opened`.
+- Código: `apps/api/src/door/` (`DoorService.open(userId, { visitId?, doorId? })`, `DoorsService` para el CRUD,
+  `MqttService`). Web: botón en la pantalla de llamada (`ResidentCalls`, abre la principal) y `DoorButton` en el
+  inicio del residente (un botón por puerta activa; solo aparece si el edificio tiene cerradura).
   El visitante recibe `state.doorOpened` en `useVisitorCall` (Owen: mostrar "Te abrieron la puerta").
-- **Simulador de cerradura**: `/simulador/cerradura?topic=...` (link en Administración → Cerradura). Se conecta a
+- **Simulador de cerradura**: `/simulador/cerradura?topic=...` (link en la ficha de cada puerta). Se conecta a
   Mosquitto por WebSocket (`ws://<host>:9001` o `NEXT_PUBLIC_MQTT_WS_URL`), muestra "Puerta abierta" con cuenta
   regresiva y responde `open` / `closed` por `{tópico}/estado`, igual que haría el ESP32.
   En producción Mosquitto no se expone, así que el simulador es para desarrollo y demos locales.

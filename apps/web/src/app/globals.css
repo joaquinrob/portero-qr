@@ -160,8 +160,10 @@ th { color: var(--muted); font-weight: 500; font-size: 0.8rem; text-transform: u
 .call-door.ok { color: #9be0b4; opacity: 1; font-weight: 600; }
 
 /* Apertura remota (residente) */
-.door-card { margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.door-card .btn.door { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; padding: 12px 22px; }
+.door-card-list { margin-bottom: 24px; }
+.door-card-list .door-card { border-top: 1px solid var(--border); padding-top: 12px; }
+.door-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.door-card .btn.door, .door-card-list .btn.door { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; padding: 12px 22px; }
 
 /* Simulador de cerradura */
 .lock-sim { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 16px; background: var(--dark); color: #f4f2ec; text-align: center; transition: background 0.3s; }
