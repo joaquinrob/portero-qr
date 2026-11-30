@@ -1,15 +1,18 @@
 import { MemberRole } from '@prisma/client';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsEmail,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 const clean = ({ value }: { value: unknown }) =>
@@ -73,4 +76,26 @@ export class InviteResidentDto {
   @IsOptional()
   @IsEnum(MemberRole)
   memberRole?: MemberRole;
+}
+
+/** `?q=texto&page=1&limit=10` (mismo formato de paginado que el resto de los listados). */
+export class UnitsQuery {
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100, { message: 'Se pueden pedir hasta 100 unidades por página' })
+  limit = 10;
 }

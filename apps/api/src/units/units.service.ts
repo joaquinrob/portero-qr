@@ -118,6 +118,66 @@ export class UnitsService {
     return unit;
   }
 
+  /**
+   * Listado paginado (mismo formato que el resto: { items, total, page, pageSize }).
+   * Se pagina después del orden natural de pisos, que no se puede hacer en SQL.
+   */
+  async listPage(buildingId: string, query: { q?: string; page: number; limit: number }) {
+    const all = await this.list(buildingId, query.q);
+    const start = (query.page - 1) * query.limit;
+    return { items: all.slice(start, start + query.limit), total: all.length, page: query.page, pageSize: query.limit };
+  }
+
+  /** Ficha de la unidad: residentes, invitaciones pendientes y sus últimas visitas. */
+  async detail(buildingId: string, id: string) {
+    await this.findOwned(buildingId, id);
+    const since = new Date(Date.now() - 30 * 86_400_000);
+
+    const [unit, recentVisits, last30, totalVisits] = await Promise.all([
+      this.prisma.unit.findUniqueOrThrow({
+        where: { id },
+        include: {
+          members: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              role: true,
+              createdAt: true,
+              user: { select: { id: true, name: true, email: true, active: true, lastLoginAt: true } },
+            },
+          },
+          invitations: {
+            where: { acceptedAt: null, revokedAt: null },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, email: true, name: true, memberRole: true, expiresAt: true, createdAt: true },
+          },
+        },
+      }),
+      this.prisma.visit.findMany({
+        where: { unitId: id },
+        orderBy: { startedAt: 'desc' },
+        take: 10,
+        select: { id: true, type: true, status: true, startedAt: true, answeredAt: true, endedAt: true, doorOpened: true },
+      }),
+      this.prisma.visit.groupBy({ by: ['status'], where: { unitId: id, startedAt: { gte: since } }, _count: true }),
+      this.prisma.visit.count({ where: { unitId: id } }),
+    ]);
+
+    const byStatus = Object.fromEntries(last30.map((r) => [r.status, r._count]));
+    return {
+      ...unit,
+      label: unitLabel(unit),
+      stats: {
+        totalVisits,
+        last30Days: {
+          total: last30.reduce((acc, r) => acc + r._count, 0),
+          answered: byStatus.ANSWERED ?? 0,
+          missed: byStatus.MISSED ?? 0,
+        },
+      },
+      recentVisits,
+    };
+  }
+
   private mapUnique(e: unknown, floor?: string, number?: string) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       const label = floor && number ? ` ${unitLabel({ floor, number })}` : '';
