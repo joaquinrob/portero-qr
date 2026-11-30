@@ -28,5 +28,6 @@ ENV NODE_ENV=production
 COPY --from=build --chown=app:app /out ./
 USER app
 EXPOSE 4000
-# Aplica migraciones pendientes y arranca
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# Aplica migraciones pendientes, carga los datos iniciales (no pisa nada existente) y arranca.
+# Si los datos iniciales fallan, la API arranca igual y el error queda en el log.
+CMD ["sh", "-c", "npx prisma migrate deploy && (node dist/cli/seed-initial.js || echo '[seed] fallo, ver arriba') && node dist/main.js"]
