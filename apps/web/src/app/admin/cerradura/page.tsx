@@ -95,8 +95,17 @@ export default function LockPage() {
             <code>{`{ "cmd": "open", "seconds": ${seconds} }`}</code>
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            Sin el módulo instalado se puede probar con el simulador de cerradura.
+            Sin el módulo instalado se puede probar con el simulador de cerradura: abrilo en otra pantalla
+            (una tablet o la compu de la portería) y cuando un residente abra, muestra &quot;Puerta abierta&quot;.
           </p>
+          <a
+            className="btn small"
+            href={`/simulador/cerradura?topic=${encodeURIComponent(topic.trim() || building.mqttTopicEffective)}`}
+            target="_blank"
+            rel="noopener"
+          >
+            Abrir simulador
+          </a>
         </div>
       </div>
     </>

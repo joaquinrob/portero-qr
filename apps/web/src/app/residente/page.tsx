@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { DoorButton } from '@/components/calls/DoorButton';
 import { PageHead } from '@/components/Shell';
 import { useSession } from '@/lib/session';
 import { Announcement, formatDate, GuestPass, LeftMessageItem, MyUnit, Paginated, ResidentVisit } from '@/lib/types';
@@ -68,6 +69,9 @@ export default function ResidentHome() {
         <Link href="/residente/invitados/nuevo" className="btn primary">Crear pase de invitado</Link>
         <Link href="/residente/unidad" className="btn">Configurar “no molestar”</Link>
       </div>
+
+      {/* Apertura remota (Módulo 03, JM). Solo aparece si el edificio tiene cerradura eléctrica. */}
+      <DoorButton />
 
       <section className="stack">
         <h2>Comunicados</h2>

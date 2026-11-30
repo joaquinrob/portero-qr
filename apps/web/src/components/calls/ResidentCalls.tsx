@@ -8,7 +8,7 @@ import { getToken } from '@/lib/api';
 import { hasVideo } from '@/lib/calls/media-peer';
 import { useRingtone } from '@/lib/calls/ringtone';
 import { endedText, LeftMessage, QUICK_REPLIES } from '@/lib/calls/socket';
-import { useResidentCalls } from '@/lib/calls/useResidentCalls';
+import { DoorState, useResidentCalls } from '@/lib/calls/useResidentCalls';
 import { useSession } from '@/lib/session';
 import { formatDate } from '@/lib/types';
 import { CallTimer, RemoteMedia, useVibrate } from './CallParts';
@@ -27,15 +27,22 @@ export function ResidentCalls() {
   return (
     <>
       <LeftMessages messages={calls.leftMessages} onDismiss={calls.dismissLeftMessage} />
-      {state.phase !== 'idle' && state.call && <CallScreen calls={calls} />}
+      {state.phase !== 'idle' && state.call && (
+        <CallScreen calls={calls} hasLock={!!user?.building && user.building.lockType !== 'NONE'} />
+      )}
     </>
   );
 }
 
-function CallScreen({ calls }: { calls: ReturnType<typeof useResidentCalls> }) {
-  const { state, accept, reject, hangUp, toggleMute, sendQuick, dismiss } = calls;
+function CallScreen({ calls, hasLock }: { calls: ReturnType<typeof useResidentCalls>; hasLock: boolean }) {
+  const { state, accept, reject, hangUp, toggleMute, sendQuick, openDoor, dismiss } = calls;
   const call = state.call!;
   const live = state.phase === 'connecting' || state.phase === 'in-call';
+  // Se puede abrir durante la llamada o al ratito de cortar, si la atendí yo
+  const answeredByMe =
+    live || (state.phase === 'ended' && state.endedStatus === 'ANSWERED' && !state.answeredByOther && !state.error);
+  const canOpen = hasLock && answeredByMe;
+  const door = state.door;
   const showVideo = live && hasVideo(state.remoteStream);
   const [custom, setCustom] = useState('');
 
@@ -106,6 +113,11 @@ function CallScreen({ calls }: { calls: ReturnType<typeof useResidentCalls> }) {
         )}
 
         {state.error && <p className="call-error">{state.error}</p>}
+        {door.status === 'sent' && <p className="call-door">🔓 Orden enviada · esperando la cerradura…</p>}
+        {door.status === 'confirmed' && (
+          <p className="call-door ok">🔓 Puerta abierta por {door.seconds} s</p>
+        )}
+        {door.status === 'error' && <p className="call-error">{door.message}</p>}
 
         <div className="call-actions">
           {state.phase === 'ringing' && (
@@ -125,6 +137,7 @@ function CallScreen({ calls }: { calls: ReturnType<typeof useResidentCalls> }) {
                   pressed={state.muted}
                 />
               )}
+              {canOpen && <DoorRoundButton status={door.status} onClick={openDoor} />}
               <RoundButton
                 kind="hang"
                 icon={call.type === 'RING' ? '✓' : '✕'}
@@ -133,10 +146,28 @@ function CallScreen({ calls }: { calls: ReturnType<typeof useResidentCalls> }) {
               />
             </>
           )}
-          {state.phase === 'ended' && <RoundButton kind="neutral" icon="←" label="Cerrar" onClick={dismiss} />}
+          {state.phase === 'ended' && (
+            <>
+              {canOpen && <DoorRoundButton status={door.status} onClick={openDoor} />}
+              <RoundButton kind="neutral" icon="←" label="Cerrar" onClick={dismiss} />
+            </>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+function DoorRoundButton({ status, onClick }: { status: DoorState['status']; onClick: () => void }) {
+  const done = status === 'sent' || status === 'confirmed';
+  return (
+    <RoundButton
+      kind="door"
+      icon="🔓"
+      label={status === 'sending' ? 'Abriendo…' : done ? 'Abrir de nuevo' : 'Abrir puerta'}
+      onClick={onClick}
+      disabled={status === 'sending'}
+    />
   );
 }
 
@@ -146,15 +177,17 @@ function RoundButton({
   label,
   onClick,
   pressed,
+  disabled,
 }: {
-  kind: 'answer' | 'hang' | 'neutral' | 'active';
+  kind: 'answer' | 'hang' | 'neutral' | 'active' | 'door';
   icon: string;
   label: string;
   onClick: () => void;
   pressed?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <button className={`round-btn ${kind}`} onClick={onClick} aria-pressed={pressed}>
+    <button className={`round-btn ${kind}`} onClick={onClick} aria-pressed={pressed} disabled={disabled}>
       <span className="round-icon" aria-hidden>
         {icon}
       </span>

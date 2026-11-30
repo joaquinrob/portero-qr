@@ -219,7 +219,7 @@ Lo usan `POST /public/validate` y `call:start`.
 | POST | `/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` | `RESIDENT` |
 | DELETE | `/push/subscribe` `{ endpoint }` | `RESIDENT` |
 | GET | `/calls/ice-servers` | `RESIDENT` o `visitorToken` → `{ iceServers }` (credenciales TURN temporales) |
-| POST | `/door/open` `{ visitId? }` | `RESIDENT` → publica en MQTT |
+| POST | `/door/open` `{ visitId? }` | `RESIDENT` → publica en MQTT → `{ eventId, visitId, seconds, confirmed }`. 400 sin cerradura, 429 doble toque (4 s), 503 sin broker. **Implementado por JM** |
 | POST | `/dev/visitor-token` `{ qrToken, deviceId }` | público, **solo desarrollo** (404 con `NODE_ENV=production`) → `{ visitorToken, building, units }` sin validar ubicación. Para probar llamadas en `/dev/llamada` hasta que esté `/public/validate` |
 
 ## 7. Socket.IO (JM)
@@ -251,8 +251,8 @@ Lo usan `POST /public/validate` y `call:start`.
 | `webrtc:ice` | ambos | `{ visitId, candidate }` |
 | `message:quick` | residente → server → visitante | `{ visitId, text }` (se guarda como `QUICK_REPLY`; al visitante llega con `createdAt`) |
 | `message:left` | server → `unit:{id}` | `Message` + `unitLabel` |
-| `door:open` | residente → server | `{ visitId }` |
-| `door:opened` | server → `visit:{id}` | `{ visitId, confirmed }` |
+| `door:open` | residente → server | `{ visitId }` → ack `{ eventId, seconds }`. Solo quien atendió, durante la llamada o hasta 2 min después de cortar |
+| `door:opened` | server → residente que abrió + visitante de esa visita | `{ visitId \| null, eventId, seconds, confirmed }`: primero `confirmed: false` (salió la orden) y `true` cuando la cerradura responde. Le llega al visitante aunque ya haya cortado |
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
 
@@ -294,7 +294,18 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 - Tópico de orden: `Building.mqttTopic` o, si es null, `portero/edificio/{buildingId}/cerradura`.
   Payload: `{ "cmd": "open", "seconds": lockOpenSeconds, "visitId": "...", "ts": 1732800000000 }`
 - Tópico de confirmación: `{tópico}/estado` → `{ "state": "open" | "closed", "ts": ... }`
-- Solo se permite abrir si `Building.lockType !== 'NONE'`. Cada apertura crea un `DoorOpenEvent`.
+- Solo se permite abrir si `Building.lockType !== 'NONE'`. Cada apertura crea un `DoorOpenEvent`
+  (`RESIDENT_CALL` con visita, `RESIDENT_APP` desde el botón de inicio) y marca `Visit.doorOpened`.
+  La orden se publica con QoS 1 y sin `retain` (una orden vieja nunca abre la puerta al reconectar la cerradura).
+- Confirmación: el primer `{ state: 'open' }` en `{tópico}/estado` dentro de los 15 s confirma la última orden
+  pendiente del edificio (`DoorOpenEvent.confirmed = true`) y se avisa con `door:opened`.
+- Código: `apps/api/src/door/` (`DoorService.open(userId, visitId?)`, `MqttService`). Web: botón en la pantalla de
+  llamada (`ResidentCalls`) y `DoorButton` en el inicio del residente (solo aparece si el edificio tiene cerradura).
+  El visitante recibe `state.doorOpened` en `useVisitorCall` (Owen: mostrar "Te abrieron la puerta").
+- **Simulador de cerradura**: `/simulador/cerradura?topic=...` (link en Administración → Cerradura). Se conecta a
+  Mosquitto por WebSocket (`ws://<host>:9001` o `NEXT_PUBLIC_MQTT_WS_URL`), muestra "Puerta abierta" con cuenta
+  regresiva y responde `open` / `closed` por `{tópico}/estado`, igual que haría el ESP32.
+  En producción Mosquitto no se expone, así que el simulador es para desarrollo y demos locales.
 
 ## 9. Correo
 
@@ -311,6 +322,7 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 | `PUBLIC_WEB_URL` | `http://localhost:3000` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | `localhost` / `1025` / / / `Portero QR <no-responder@portero.local>` |
 | `MQTT_URL` | `mqtt://localhost:1883` |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | opcionales (Mosquitto con `password_file`) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | (JM) |
 | `TURN_URL` / `TURN_SECRET` | `turn:dominio:3478` (separar con comas) / secreto de coturn (`use-auth-secret`). Vacíos = solo STUN |
 | `STUN_URL` | opcional, por defecto `stun:stun.l.google.com:19302` |

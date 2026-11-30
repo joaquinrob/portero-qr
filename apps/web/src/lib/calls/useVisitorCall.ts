@@ -13,6 +13,7 @@ import {
   CallEnded,
   CallType,
   connectCalls,
+  DoorOpened,
   emitAck,
   fetchIceServers,
   QuickMessage,
@@ -38,6 +39,8 @@ export interface VisitorCallState {
   messages: QuickMessage[];
   /** Ya dejó mensaje para esta visita. */
   messageLeft?: boolean;
+  /** El residente abrió la puerta (confirmed: la cerradura avisó que abrió). */
+  doorOpened?: { seconds: number; confirmed: boolean };
 }
 
 const IDLE: VisitorCallState = { phase: 'idle', muted: false, cameraOff: false, messages: [] };
@@ -109,6 +112,15 @@ export function useVisitorCall(visitorToken: string | null) {
         localStream: undefined,
         remoteStream: undefined,
       }));
+    });
+
+    socket.on('door:opened', (msg: DoorOpened) => {
+      // Puede llegar después de cortar: se compara con la visita que se muestra, no con la activa
+      setState((s) =>
+        !msg.visitId || msg.visitId !== s.visitId
+          ? s
+          : { ...s, doorOpened: { seconds: msg.seconds, confirmed: msg.confirmed || !!s.doorOpened?.confirmed } },
+      );
     });
 
     socket.on('message:quick', (msg: QuickMessage) => {

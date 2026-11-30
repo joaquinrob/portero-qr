@@ -133,6 +133,24 @@ th { color: var(--muted); font-weight: 500; font-size: 0.8rem; text-transform: u
 .call-reply input { flex: 1; min-width: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.35); color: inherit; padding: 8px 14px; font: inherit; }
 .call-sent { font-size: 0.8rem; opacity: 0.75; margin: 0; }
 .call-error { color: #ffb4a6; margin: 0; }
+.round-btn.door .round-icon { background: var(--accent); color: var(--accent-text); }
+.round-btn:disabled { opacity: 0.6; cursor: default; }
+.call-door { margin: 0; font-size: 0.95rem; opacity: 0.85; }
+.call-door.ok { color: #9be0b4; opacity: 1; font-weight: 600; }
+
+/* Apertura remota (residente) */
+.door-card { margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.door-card .btn.door { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; padding: 12px 22px; }
+
+/* Simulador de cerradura */
+.lock-sim { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 16px; background: var(--dark); color: #f4f2ec; text-align: center; transition: background 0.3s; }
+.lock-sim.open { background: #1f5c39; }
+.lock-sim .lock-icon { font-size: 5rem; line-height: 1; }
+.lock-sim h1 { font-size: clamp(2rem, 8vw, 3.5rem); margin: 0; }
+.lock-sim .lock-count { font-size: 1.4rem; font-variant-numeric: tabular-nums; opacity: 0.85; margin: 0; }
+.lock-sim .lock-panel { width: min(480px, 100%); background: rgba(255, 255, 255, 0.07); border-radius: var(--radius); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 10px; font-size: 0.9rem; }
+.lock-sim .lock-panel input { width: 100%; background: rgba(0, 0, 0, 0.3); color: inherit; border: 1px solid rgba(255, 255, 255, 0.25); }
+.lock-sim .lock-log { margin: 0; padding: 0; list-style: none; font-family: ui-monospace, monospace; font-size: 0.78rem; opacity: 0.8; max-height: 160px; overflow-y: auto; word-break: break-all; }
 
 /* Visitante (página de prueba / portero) */
 .call-text { background: var(--surface-2); border-radius: var(--radius); padding: 10px 14px; margin: 0; }
