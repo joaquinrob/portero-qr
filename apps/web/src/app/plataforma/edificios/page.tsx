@@ -26,7 +26,7 @@ export default function PlatformBuildingsPage() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q), 250);
+    const t = setTimeout(() => setDebounced(q), 300);
     return () => clearTimeout(t);
   }, [q]);
 
