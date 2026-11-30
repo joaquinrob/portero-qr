@@ -33,6 +33,33 @@ pnpm dev                                  # API en :4000 y web en :3000
 - Correos de prueba (invitaciones, recuperación): http://localhost:8025
 - Usuarios de prueba: ver el encabezado de `apps/api/prisma/seed.ts`
 
+## Calidad
+
+```sh
+pnpm lint        # ESLint en la API y la web
+pnpm typecheck   # TypeScript sin compilar
+pnpm test        # tests unitarios de la API (jest)
+```
+
+## Probar la API
+
+- Colección de Postman: [`postman/portero-qr.postman_collection.json`](postman/portero-qr.postman_collection.json).
+  Importarla y correr primero la carpeta "00 · Sesiones de prueba", que guarda los tokens.
+- Todas las respuestas tienen la forma `{ msg, code, data }` (ver `CONTRATO.md` §4).
+- Los listados aceptan `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` y los reportes se bajan con
+  `/export?format=xlsx|pdf`.
+
+## Probar el portero en tu máquina
+
+1. Entrar como `administracion@portero.local`, abrir **Cartel QR** y copiar el enlace (`/q/...`).
+2. Abrirlo en otra ventana. La ubicación del navegador tiene que estar cerca del edificio de prueba
+   (Alsina 65, Bahía Blanca): en Chrome, DevTools → Sensors → Location → `-38.71825, -62.26630`.
+3. En otra ventana, entrar como `residente1@portero.local` en `/residente` para atender.
+4. Pases de invitado del seed para probar "Tengo un pase de invitado": `MARTA2` (1° A) y `JPB7NC` (2° B).
+
+Desde un celular hace falta HTTPS: la cámara, el micrófono, la ubicación y las notificaciones no
+funcionan con `http://` salvo en `localhost`.
+
 ## Ramas
 
 - `main`: lo que se presenta. Solo recibe merges desde `dev`.
