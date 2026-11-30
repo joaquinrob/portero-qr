@@ -92,6 +92,8 @@ export function endedText(status: VisitStatus) {
 export interface DoorOpened {
   visitId: string | null;
   eventId: string;
+  doorId: string;
+  doorName: string;
   seconds: number;
   confirmed: boolean;
 }

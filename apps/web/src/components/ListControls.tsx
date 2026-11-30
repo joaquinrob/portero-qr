@@ -81,12 +81,25 @@ export function Pager({
   );
 }
 
-/** Botones para bajar el reporte del listado en PDF o Excel, con los filtros actuales. */
-export function ExportButtons({ path, query, fileName }: { path: string; query: string; fileName: string }) {
-  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
+type ExportFormat = 'xlsx' | 'pdf' | 'csv';
+const EXPORT_LABEL: Record<ExportFormat, string> = { xlsx: 'Exportar Excel', pdf: 'Exportar PDF', csv: 'Exportar CSV' };
+
+/** Botones para bajar el reporte del listado (PDF y Excel; CSV si se pide), con los filtros actuales. */
+export function ExportButtons({
+  path,
+  query,
+  fileName,
+  formats = ['xlsx', 'pdf'],
+}: {
+  path: string;
+  query: string;
+  fileName: string;
+  formats?: ExportFormat[];
+}) {
+  const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [error, setError] = useState('');
 
-  async function run(format: 'pdf' | 'xlsx') {
+  async function run(format: ExportFormat) {
     setBusy(format);
     setError('');
     try {
@@ -104,12 +117,11 @@ export function ExportButtons({ path, query, fileName }: { path: string; query: 
 
   return (
     <>
-      <button className="btn" disabled={!!busy} onClick={() => run('xlsx')}>
-        {busy === 'xlsx' ? 'Generando…' : 'Exportar Excel'}
-      </button>
-      <button className="btn" disabled={!!busy} onClick={() => run('pdf')}>
-        {busy === 'pdf' ? 'Generando…' : 'Exportar PDF'}
-      </button>
+      {formats.map((f) => (
+        <button key={f} className="btn" disabled={!!busy} onClick={() => run(f)}>
+          {busy === f ? 'Generando…' : EXPORT_LABEL[f]}
+        </button>
+      ))}
       {error && <span className="error">{error}</span>}
     </>
   );

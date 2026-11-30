@@ -9,6 +9,7 @@ const NAV = [
   { href: '/admin/ubicacion', label: 'Ubicación y radio' },
   { href: '/admin/cartel', label: 'Cartel QR' },
   { href: '/admin/cerradura', label: 'Cerradura' },
+  { href: '/admin/puertas', label: 'Puertas' },
   { href: '/admin/comunicados', label: 'Comunicados' },
   { href: '/admin/historial', label: 'Historial de visitas' },
   { href: '/admin/seguridad', label: 'Seguridad' },
