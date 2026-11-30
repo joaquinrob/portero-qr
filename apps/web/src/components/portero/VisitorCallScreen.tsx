@@ -61,7 +61,7 @@ export function VisitorCallScreen({
         </div>
       ) : (
         <div className={`call-avatar${state.phase === 'ringing' ? ' pulsing' : ''}`} aria-hidden="true">
-          {ended ? '🚪' : state.type === 'RING' ? '🔔' : '📞'}
+          {state.doorOpened?.confirmed ? '🔓' : ended ? '🚪' : state.type === 'RING' ? '🔔' : '📞'}
         </div>
       )}
 
@@ -73,6 +73,13 @@ export function VisitorCallScreen({
             (state.type === 'RING' ? `${state.answeredBy} vio tu timbre` : `Hablando con ${state.answeredBy}`)}
           {ended && endedText(state.endedStatus ?? 'ANSWERED')}
         </p>
+        {state.doorOpened && (
+          <p className={`call-door${state.doorOpened.confirmed ? ' ok' : ''}`} role="status">
+            {state.doorOpened.confirmed
+              ? `Te abrieron la puerta · empujá ahora (${state.doorOpened.seconds} s)`
+              : 'Te están abriendo la puerta…'}
+          </p>
+        )}
 
         {state.messages.map((m, i) => (
           <p key={i} className="call-bubble">
