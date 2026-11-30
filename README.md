@@ -36,6 +36,7 @@ pnpm dev                                  # API en :4000 y web en :3000
 
 ### Usuarios de prueba
 
+Una vez dentro de la API en render, se pueden usar estos usuarios de prueba.
 Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`portero2026!`**.
 
 | Usuario                             | Perfil                                                         | Qué puede hacer                                                                |
