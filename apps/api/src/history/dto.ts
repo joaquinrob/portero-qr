@@ -39,7 +39,7 @@ export class ListVisitsQuery extends ListQuery {
 }
 
 export class ExportVisitsQuery extends ListVisitsQuery {
-  @IsIn(['xlsx', 'pdf'], { message: 'El formato tiene que ser xlsx o pdf' })
+  @IsIn(['xlsx', 'pdf', 'csv'], { message: 'El formato tiene que ser xlsx, pdf o csv' })
   format: ExportFormat = 'xlsx';
 }
 

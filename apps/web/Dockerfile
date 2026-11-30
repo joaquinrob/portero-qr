@@ -13,9 +13,14 @@ RUN pnpm install --frozen-lockfile --filter web...
 FROM deps AS build
 COPY apps/web apps/web
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_STANDALONE=1
-# Vacío = mismo dominio (Caddy enruta /api y /socket.io a la API)
+# Se fijan al construir (Next los inlinea). Con Caddy (VPS) van vacíos: mismo dominio para /api y /socket.io.
+# En Render, NEXT_PUBLIC_API_URL es la URL de la API (render.yaml las pasa como build args).
 ARG NEXT_PUBLIC_API_URL=""
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG API_INTERNAL_URL="http://localhost:4000"
+ARG NEXT_PUBLIC_MQTT_WS_URL=""
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    API_INTERNAL_URL=$API_INTERNAL_URL \
+    NEXT_PUBLIC_MQTT_WS_URL=$NEXT_PUBLIC_MQTT_WS_URL
 RUN pnpm --filter web build
 
 FROM node:22-alpine

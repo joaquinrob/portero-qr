@@ -70,7 +70,7 @@ directamente; el envoltorio lo agrega el interceptor.
   `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` (`ListQuery` en `apps/api/src/common/pagination.ts`, `limit` máx. 100).
 - Los errores de validación (`class-validator`) llegan unidos en `msg`. Un 500 nunca expone el detalle.
 - Algunos errores agregan campos al lado de `msg`, por ejemplo `reason` en `POST /public/validate`.
-- Las exportaciones (`/export?format=xlsx|pdf`) devuelven el archivo, sin envoltorio (`StreamableFile`).
+- Las exportaciones (`/export?format=xlsx|pdf|csv`) devuelven el archivo, sin envoltorio (`StreamableFile`).
 - Socket.IO no cambia: sus acks siguen siendo `{ ok }` / `{ error }`.
 - Web: `api()` de `apps/web/src/lib/api.ts` ya devuelve `data` y tira `ApiError(msg, status, reason)`.
 - Validación con `class-validator` en DTOs (`ValidationPipe` global con `whitelist: true`).

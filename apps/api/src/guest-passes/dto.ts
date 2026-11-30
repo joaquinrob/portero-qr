@@ -23,7 +23,7 @@ export class ListGuestPassesQuery extends ListQuery {
 }
 
 export class ExportGuestPassesQuery extends ListGuestPassesQuery {
-  @IsIn(['xlsx', 'pdf'], { message: 'El formato tiene que ser xlsx o pdf' })
+  @IsIn(['xlsx', 'pdf', 'csv'], { message: 'El formato tiene que ser xlsx, pdf o csv' })
   format: ExportFormat = 'xlsx';
 }
 

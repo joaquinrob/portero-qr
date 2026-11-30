@@ -6,12 +6,14 @@ Solo se puede llamar dentro del radio del edificio, verificado por geolocalizaci
 
 UTN · Facultad Regional Bahía Blanca
 
+**Demo en línea:** <https://portero-qr-g26-web.onrender.com/>
+
 ## Equipo
 
-| Integrante | Área |
-| --- | --- |
-| Joaquín Robles | Plataforma y administración (módulos 01, 07, 09, deploy) |
-| Juan Manuel García Amado | Llamadas y apertura remota (módulo 03) |
+| Integrante                     | Área                                                          |
+| ------------------------------ | ------------------------------------------------------------- |
+| Joaquín Robles                 | Plataforma y administración (módulos 01, 07, 09, deploy)      |
+| Juan Manuel García Amado       | Llamadas y apertura remota (módulo 03)                        |
 | Owen Braggi Bamberger Carrasco | Visitante, residente y seguridad (módulos 02, 04, 05, 06, 08) |
 
 ## Correr en tu máquina
@@ -34,14 +36,15 @@ pnpm dev                                  # API en :4000 y web en :3000
 
 ### Usuarios de prueba
 
-Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`Portero2026!`**.
+Una vez dentro de la API en render, se pueden usar estos usuarios de prueba.
+Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`portero2026!`**.
 
-| Usuario | Perfil | Qué puede hacer |
-| --- | --- | --- |
-| `admin@portero.local` | Administrador del sistema | Edificios, usuarios y métricas de la plataforma (`/plataforma`) |
-| `administracion@portero.local` | Administración del Edificio Alsina | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
-| `residente1@portero.local` | Residente, titular del 1° A (Lucía Fernández) | Atiende llamadas y abre la puerta (`/residente`) |
-| `residente2@portero.local` | Residente, titular del 2° B (Martín Gómez, alias "Familia G.") | Igual que el anterior |
+| Usuario                             | Perfil                                                         | Qué puede hacer                                                                |
+| ----------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `admin@portero.local`               | Administrador del sistema                                      | Edificios, usuarios y métricas de la plataforma (`/plataforma`)                |
+| `administracion@demo.portero.local` | Administración del Edificio Alsina                             | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
+| `residente1@demo.portero.local`     | Residente, titular del 1° A (Lucía Fernández)                  | Atiende llamadas y abre la puerta (`/residente`)                               |
+| `residente2@demo.portero.local`     | Residente, titular del 2° B (Martín Gómez, alias "Familia G.") | Igual que el anterior                                                          |
 
 El seed también carga las unidades de PB a 3° (A y B) y visitas de ejemplo de los últimos 14 días.
 Para producción hay otros datos iniciales: ver [`DEPLOY.md`](DEPLOY.md#4-levantar).
@@ -65,11 +68,10 @@ Los tests de pantalla usan el Edge instalado en Windows. En otro sistema:
 
 ## Probar la API
 
-- Colección de Postman: [`postman/portero-qr.postman_collection.json`](postman/portero-qr.postman_collection.json).
-  Importarla y correr primero la carpeta "00 · Sesiones de prueba", que guarda los tokens.
+- Colección de Postman: ver [Probar la API con Postman](#probar-la-api-con-postman).
 - Todas las respuestas tienen la forma `{ msg, code, data }` (ver `CONTRATO.md` §4).
 - Los listados aceptan `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` y los reportes se bajan con
-  `/export?format=xlsx|pdf`.
+  `/export?format=xlsx|pdf|csv`.
 
 ## Probar el portero en tu máquina
 
@@ -95,7 +97,12 @@ funcionan con `http://` salvo en `localhost`.
 
 ## Deploy
 
-Ver [`DEPLOY.md`](DEPLOY.md): VPS con Docker Compose, HTTPS automático con Caddy y respaldo diario.
+En producción corre en **Render + Neon** y se despliega solo con cada push a `main`:
+
+- Web: <https://portero-qr-g26-web.onrender.com>
+- API: <https://portero-qr-g26-api.onrender.com/api/health>
+
+Ver [`DEPLOY.md`](DEPLOY.md): cómo crear los servicios, el respaldo diario con GitHub Actions y la alternativa en un VPS propio.
 
 ## Stack
 

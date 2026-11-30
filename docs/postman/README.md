@@ -1,13 +1,21 @@
 # Colección de Postman
 
-`portero-qr.postman_collection.json` tiene una carpeta por módulo. Hoy están las de Joaquín y Juan Manuel:
+`portero-qr.postman_collection.json` tiene una carpeta por módulo:
 
 | Carpeta | Peticiones | Ingresar con |
 | --- | --- | --- |
 | 01 · Acceso | login, mis datos, cambiar y recuperar contraseña, invitaciones | cualquiera |
+| 02 · Portero (visitante) | edificio del QR, validar QR y ubicación (también desde lejos), unidades, ver y usar un pase de invitado | empieza con su **Login** y el token del cartel |
 | 03 · Llamadas y puertas | **Puertas** (CRUD de la tabla `Door`: alta, búsqueda, paginado, filtro, ficha, edición, prueba de apertura, exportar XLSX/PDF/CSV, baja), apertura remota, notificaciones, servidores ICE y visitante de prueba | cada subcarpeta empieza con su propio **Ingresar** |
+| 04 · Mi unidad | cómo aparezco en el portero, no molestar, convivientes e invitaciones | empieza con su **Login** |
+| 05 · Pases de invitado (CRUD) | listado paginado, alta, ficha, modificación, baja y exportar XLSX/PDF/CSV | empieza con su **Login** |
+| 06 · Historial | visitas, perdidas y mensajes del residente; registro de visitas, ficha y exportación de la administración | empieza con sus **Login** |
 | 07 · Edificio | edificio, gráfico, ubicación, cerradura, cartel QR, unidades (paginado y ficha), residentes, comunicados | `administracion@portero.local` |
+| 08 · Seguridad | límite de llamadas, bloquear y desbloquear dispositivos, reportes de abuso | empieza con sus **Login** |
 | 09 · Plataforma | métricas, edificios, usuarios, invitaciones de administración | `admin@portero.local` |
+
+Las carpetas 02, 04, 05, 06 y 08 guardan sus propios tokens (`token_residente`, `token_admin`, `token_sistema`),
+así que se pueden correr solas con el runner, sin tocar `email`.
 
 ## Cómo usarla
 
