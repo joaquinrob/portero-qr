@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { InviteResidentDialog } from '@/components/InviteResidentDialog';
+import { ExportButtons } from '@/components/ListControls';
 import { Pager } from '@/components/Pager';
 import { Modal, PageHead } from '@/components/Shell';
 import { api } from '@/lib/api';
@@ -70,6 +71,8 @@ export default function UnitsPage() {
           style={{ maxWidth: 420 }}
         />
         {notice && <span className="success">{notice}</span>}
+        <span className="spacer" />
+        <ExportButtons path="/admin/units/export" query={debounced ? `q=${encodeURIComponent(debounced)}` : ''} fileName="unidades" formats={['xlsx', 'pdf', 'csv']} />
       </div>
 
       {error && <p className="error">{error}</p>}

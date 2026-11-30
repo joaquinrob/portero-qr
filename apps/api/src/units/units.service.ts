@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { exportFile, ExportFormat, formatDateTime } from '../common/export';
 import { compareUnits, unitLabel } from '../common/unit-label';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -117,6 +118,41 @@ export class UnitsService {
     const all = await this.list(buildingId, query.q);
     const start = (query.page - 1) * query.limit;
     return { items: all.slice(start, start + query.limit), total: all.length, page: query.page, pageSize: query.limit };
+  }
+
+  /** Reporte de todas las unidades (respeta la búsqueda): residentes, invitaciones y visitas de 30 días. */
+  async export(buildingId: string, q: string | undefined, format: ExportFormat) {
+    const units = await this.list(buildingId, q);
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const visits = await this.prisma.visit.groupBy({
+      by: ['unitId'],
+      where: { unitId: { in: units.map((u) => u.id) }, startedAt: { gte: since } },
+      _count: true,
+    });
+    const visits30 = new Map(visits.map((v) => [v.unitId, v._count]));
+    const people = (u: (typeof units)[number]) =>
+      u.members
+        .map((m) => `${m.user.name} <${m.user.email}>${m.role === 'CONVIVIENTE' ? ' (conviviente)' : ''}`)
+        .join('\n');
+
+    return exportFile(format, {
+      title: 'Unidades y residentes',
+      subtitle: q ? `Búsqueda: "${q}"` : undefined,
+      fileName: `unidades-${new Date().toISOString().slice(0, 10)}`,
+      rows: units,
+      columns: [
+        { header: 'Unidad', width: 8, value: (u) => u.label },
+        { header: 'Piso', width: 6, value: (u) => u.floor },
+        { header: 'Depto', width: 6, value: (u) => u.number },
+        { header: 'Nombre en el listado', width: 16, value: (u) => u.displayName ?? u.alias },
+        { header: 'Residentes', width: 6, value: (u) => u.members.length },
+        { header: 'Detalle de residentes', width: 40, value: people },
+        { header: 'Invitaciones pendientes', width: 26, value: (u) => u.invitations.map((i) => i.email).join('\n') },
+        { header: 'Visitas 30 días', width: 8, value: (u) => visits30.get(u.id) ?? 0 },
+        { header: 'No molestar', width: 10, value: (u) => (u.dndEnabled ? `${u.dndStart ?? '?'} a ${u.dndEnd ?? '?'}` : 'No') },
+        { header: 'Alta', width: 14, value: (u) => formatDateTime(u.createdAt) },
+      ],
+    });
   }
 
   /** Ficha de la unidad: residentes, invitaciones pendientes y sus últimas visitas. */

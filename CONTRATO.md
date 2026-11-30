@@ -123,6 +123,7 @@ En desarrollo se usan las claves de prueba de Google (aceptan cualquier token, p
 | GET | `/admin/building/qr` | → `{ url, token, qrVersion, regeneratedAt, svg }` |
 | POST | `/admin/building/qr/regenerate` | → igual que GET, con versión nueva |
 | GET | `/admin/units?q=&page=1&limit=10` | → `{ items: Unit[], total, page, pageSize }` con miembros e invitaciones pendientes |
+| GET | `/admin/units/export?format=xlsx\|pdf\|csv&q=` | todas las unidades que coinciden con `q` → archivo `unidades-AAAA-MM-DD.ext` (residentes, invitaciones, visitas 30 días, no molestar) |
 | GET | `/admin/units/:id` | ficha: `Unit` + miembros, invitaciones, `stats` (total y últimos 30 días) y `recentVisits` (10) |
 | POST | `/admin/units` | `{ floor, number }` |
 | POST | `/admin/units/bulk` | `{ floors: string[], numbers: string[] }` → crea todas las combinaciones |
