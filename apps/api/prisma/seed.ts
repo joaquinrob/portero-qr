@@ -6,6 +6,9 @@
 //   administracion@portero.local  Administración del Edificio Alsina
 //   residente1@portero.local   Titular del 1° A
 //   residente2@portero.local   Titular del 2° B
+//
+// Pases de invitado para probar desde el portero: MARTA2 (vigente, 1° A), JPB7NC (vigente, 2° B),
+// VJX9KT (empieza mañana) y SQF4HW (ya usado). El 2° B tiene "no molestar" de 23:00 a 07:00.
 
 import { CallType, DisplayMode, MemberRole, PrismaClient, Role, VisitStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
@@ -108,7 +111,89 @@ async function main() {
     }
   }
 
+  await seedResidentData(building.id);
+
   console.log(`Seed listo. Contraseña de todos los usuarios de prueba: ${TEST_PASSWORD}`);
+}
+
+/**
+ * Pases de invitado, mensajes dejados, "no molestar", un dispositivo bloqueado y un reporte de abuso
+ * Se crean una sola vez (si todavía no existe el pase MARTA2).
+ */
+async function seedResidentData(buildingId: string) {
+  const unitOf = (floor: string, number: string) =>
+    prisma.unit.findUniqueOrThrow({ where: { buildingId_floor_number: { buildingId, floor, number } } });
+  const [unit1A, unit2B] = await Promise.all([unitOf('1', 'A'), unitOf('2', 'B')]);
+  if (await prisma.guestPass.findUnique({ where: { code: 'MARTA2' } })) return;
+
+  const lucia = await prisma.user.findUniqueOrThrow({ where: { email: 'residente1@portero.local' } });
+  const martin = await prisma.user.findUniqueOrThrow({ where: { email: 'residente2@portero.local' } });
+  const now = Date.now();
+  const hours = (h: number) => new Date(now + h * 3_600_000);
+
+  // Códigos fijos para poder probarlos desde el portero
+  await prisma.guestPass.createMany({
+    data: [
+      { unitId: unit1A.id, createdById: lucia.id, guestName: 'Marta (mamá)', code: 'MARTA2', validFrom: hours(-1), validTo: hours(6) },
+      { unitId: unit1A.id, createdById: lucia.id, guestName: 'Electricista', code: 'VJX9KT', validFrom: hours(20), validTo: hours(24) },
+      {
+        unitId: unit1A.id,
+        createdById: lucia.id,
+        guestName: 'Sofía (cumpleaños)',
+        code: 'SQF4HW',
+        validFrom: hours(-170),
+        validTo: hours(-165),
+        usedAt: hours(-169),
+      },
+      { unitId: unit2B.id, createdById: martin.id, guestName: 'Juan Pablo', code: 'JPB7NC', validFrom: hours(-2), validTo: hours(48) },
+    ],
+  });
+
+  await prisma.unit.update({ where: { id: unit2B.id }, data: { dndEnabled: true, dndStart: '23:00', dndEnd: '07:00' } });
+
+  await prisma.message.createMany({
+    data: [
+      { unitId: unit1A.id, kind: 'LEFT_MESSAGE', sender: 'VISITOR', text: 'Paquete de Mercado Libre, lo dejé con el vecino del PB A', createdAt: hours(-3) },
+      { unitId: unit1A.id, kind: 'LEFT_MESSAGE', sender: 'VISITOR', text: 'Pasé a leer el medidor del gas, vuelvo el jueves', createdAt: hours(-30), readAt: hours(-29) },
+    ],
+  });
+
+  // Un dispositivo que tocó el timbre del 2° B varias veces de madrugada: bloqueado y reportado
+  const prankster = await prisma.device.upsert({
+    where: { id: 'seed-device-0002' },
+    update: {},
+    create: { id: 'seed-device-0002', userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36' },
+  });
+  const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'administracion@portero.local' } });
+  let lastVisitId = '';
+  for (let i = 0; i < 4; i++) {
+    const startedAt = hours(-50 + i * 0.1);
+    const visit = await prisma.visit.create({
+      data: {
+        buildingId,
+        unitId: unit2B.id,
+        deviceId: prankster.id,
+        type: 'RING',
+        status: 'MISSED',
+        startedAt,
+        endedAt: new Date(startedAt.getTime() + 30_000),
+        distanceMeters: 12 + i,
+      },
+    });
+    lastVisitId = visit.id;
+  }
+  await prisma.deviceBlock.create({
+    data: { deviceId: prankster.id, buildingId, reason: 'Timbre en broma de madrugada', createdById: admin.id },
+  });
+  await prisma.abuseReport.create({
+    data: {
+      buildingId,
+      deviceId: prankster.id,
+      visitId: lastVisitId,
+      reportedById: martin.id,
+      reason: 'Tocaron el timbre cuatro veces seguidas a las 3 de la mañana y no dijeron nada',
+    },
+  });
 }
 
 main()

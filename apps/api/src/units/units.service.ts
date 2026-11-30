@@ -1,14 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { unitLabel } from '../common/unit-label';
+import { compareUnits, unitLabel } from '../common/unit-label';
 import { PrismaService } from '../prisma/prisma.service';
-
-/** Orden natural de pisos: PB primero, después numérico. */
-function floorRank(floor: string) {
-  if (floor === 'PB') return -1;
-  const n = Number(floor);
-  return Number.isNaN(n) ? 1000 : n;
-}
 
 @Injectable()
 export class UnitsService {
@@ -45,9 +38,7 @@ export class UnitsService {
       },
     });
 
-    return units
-      .map((u) => ({ ...u, label: unitLabel(u) }))
-      .sort((a, b) => floorRank(a.floor) - floorRank(b.floor) || a.number.localeCompare(b.number, 'es'));
+    return units.map((u) => ({ ...u, label: unitLabel(u) })).sort(compareUnits);
   }
 
   async create(buildingId: string, floor: string, number: string) {

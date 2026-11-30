@@ -1,0 +1,1625 @@
+{
+  "info": {
+    "_postman_id": "6946b2d0-74ac-5039-a502-980bc1fa280c",
+    "name": "Portero QR · Grupo 26",
+    "description": "API del portero virtual con QR.\nPrimero correr \"00 · Sesiones de prueba\" (usuarios del seed).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Owen Bamberger · Portero, residente y seguridad (módulos 02, 04, 05, 06, 08)",
+      "item": [
+        {
+          "name": "00 · Sesiones de prueba",
+          "item": [
+            {
+              "name": "Login residente (1° A)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/auth/login",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"residente1@portero.local\",\n  \"password\": \"{{password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "pm.collectionVariables.set('token_residente', res.data.accessToken);",
+                      "pm.test('login ok', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login administración",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/auth/login",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"administracion@portero.local\",\n  \"password\": \"{{password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "pm.collectionVariables.set('token_admin', res.data.accessToken);",
+                      "pm.test('login ok', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login administrador del sistema",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/auth/login",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"admin@portero.local\",\n  \"password\": \"{{password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "pm.collectionVariables.set('token_sistema', res.data.accessToken);",
+                      "pm.test('login ok', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Token del cartel QR",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/building/qr",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "building",
+                    "qr"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('qr_token', pm.response.json().data.token);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "Correr primero: guarda los tokens en variables de la colección."
+        },
+        {
+          "name": "02 · Portero (visitante)",
+          "item": [
+            {
+              "name": "Edificio del QR",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/public/qr/{{qr_token}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "qr",
+                    "{{qr_token}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "Validar QR y ubicación",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/public/validate",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "validate"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{qr_token}}\",\n  \"deviceId\": \"{{device_id}}\",\n  \"latitude\": -38.71825,\n  \"longitude\": -62.2663\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "if (res.data) pm.collectionVariables.set('visitor_token', res.data.visitorToken);",
+                      "pm.test('dentro del radio', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Validar desde lejos (403 FUERA_DE_RADIO)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/public/validate",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "validate"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{qr_token}}\",\n  \"deviceId\": \"{{device_id}}\",\n  \"latitude\": -38.72,\n  \"longitude\": -62.27\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('fuera de radio', () => pm.expect(pm.response.json().reason).to.eql('FUERA_DE_RADIO'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unidades del edificio",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/public/units?q=1a",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "units"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "1a"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{visitor_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Ver pase de invitado",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/public/guest-passes/MARTA2",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "guest-passes",
+                    "MARTA2"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{visitor_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Usar pase de invitado",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/public/guest-passes/MARTA2/use",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "public",
+                    "guest-passes",
+                    "MARTA2",
+                    "use"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{visitor_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 · Mi unidad",
+          "item": [
+            {
+              "name": "Mi unidad",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Cambiar cómo aparezco y no molestar",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"displayMode\": \"ALIAS\",\n  \"alias\": \"Familia F.\",\n  \"dndEnabled\": true,\n  \"dndStart\": \"22:00\",\n  \"dndEnd\": \"08:00\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Convivientes",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit/members",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit",
+                    "members"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Invitar conviviente",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit/members",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit",
+                    "members"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"conviviente@portero.local\",\n  \"name\": \"Conviviente de prueba\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Quitar conviviente",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit/members/:userId",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit",
+                    "members",
+                    ":userId"
+                  ],
+                  "variable": [
+                    {
+                      "key": "userId",
+                      "value": "",
+                      "description": "Completar con el id"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Anular invitación pendiente",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/unit/invitations/:id",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "unit",
+                    "invitations",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "description": "Completar con el id"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 · Pases de invitado (CRUD)",
+          "item": [
+            {
+              "name": "Listado paginado",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes?page=1&limit=10&sortBy=validFrom&order=desc",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "validFrom"
+                    },
+                    {
+                      "key": "order",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "q",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Ordenado, paginado, limitado y con búsqueda. status: ACTIVE | UPCOMING | EXPIRED | USED | REVOKED"
+              }
+            },
+            {
+              "name": "Alta",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"guestName\": \"Invitado Postman\",\n  \"validFrom\": \"{{pass_from}}\",\n  \"validTo\": \"{{pass_to}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const now = Date.now();",
+                      "pm.collectionVariables.set('pass_from', new Date(now).toISOString());",
+                      "pm.collectionVariables.set('pass_to', new Date(now + 4 * 3600 * 1000).toISOString());"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "if (res.data) pm.collectionVariables.set('pass_id', res.data.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ver registro",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes/{{pass_id}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes",
+                    "{{pass_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Modificación",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes/{{pass_id}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes",
+                    "{{pass_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"guestName\": \"Invitado editado\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Baja (anular)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes/{{pass_id}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes",
+                    "{{pass_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Exportar Excel",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes/export?format=xlsx",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "xlsx"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Exportar PDF",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/guest-passes/export?format=pdf&status=ACTIVE",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "guest-passes",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "pdf"
+                    },
+                    {
+                      "key": "status",
+                      "value": "ACTIVE"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 · Historial",
+          "item": [
+            {
+              "name": "Mis visitas",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/visits?page=1&limit=10&sortBy=startedAt&order=desc",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "visits"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "startedAt"
+                    },
+                    {
+                      "key": "order",
+                      "value": "desc"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Llamadas perdidas",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/visits?status=MISSED",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "visits"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "MISSED"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Mensajes dejados",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/messages?unread=true",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "messages"
+                  ],
+                  "query": [
+                    {
+                      "key": "unread",
+                      "value": "true"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Marcar mensaje como leído",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/me/messages/:id/read",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "me",
+                    "messages",
+                    ":id",
+                    "read"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "description": "Completar con el id"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Registro de visitas del edificio",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/visits?page=1&limit=10&sortBy=startedAt&order=desc",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "visits"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "startedAt"
+                    },
+                    {
+                      "key": "order",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "if (res.data && res.data.items.length) { pm.collectionVariables.set('visit_id', res.data.items[0].id); pm.collectionVariables.set('visit_device', res.data.items[0].deviceId); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ficha de una visita",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/visits/{{visit_id}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "visits",
+                    "{{visit_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Exportar visitas (Excel)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/visits/export?format=xlsx",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "visits",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "xlsx"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Exportar visitas (PDF)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/visits/export?format=pdf",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "visits",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "pdf"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 · Seguridad",
+          "item": [
+            {
+              "name": "Límite de llamadas por hora",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/admin/building/limits",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "building",
+                    "limits"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"callLimitPerHour\": 5\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Dispositivos bloqueados",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/devices/blocked",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "devices",
+                    "blocked"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Bloquear dispositivo",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/admin/devices/{{visit_device}}/block",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "devices",
+                    "{{visit_device}}",
+                    "block"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Llamadas en broma\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Desbloquear dispositivo",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/admin/devices/{{visit_device}}/block",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "devices",
+                    "{{visit_device}}",
+                    "block"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_admin}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Reportar visita (residente)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/reports",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "reports"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_residente}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"visitId\": \"{{visit_id}}\",\n  \"reason\": \"Tocaron el timbre y se fueron\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Reportes de abuso",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/platform/reports?page=1&limit=10&sortBy=createdAt&order=desc&status=OPEN",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "platform",
+                    "reports"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "createdAt"
+                    },
+                    {
+                      "key": "order",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "status",
+                      "value": "OPEN"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_sistema}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "if (res.data && res.data.items.length) pm.collectionVariables.set('report_id', res.data.items[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Marcar reporte como revisado",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{url_backend}}/platform/reports/{{report_id}}",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "platform",
+                    "reports",
+                    "{{report_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_sistema}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"REVIEWED\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Bloqueos de la plataforma",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{url_backend}}/platform/devices/blocked?page=1&limit=10",
+                  "host": [
+                    "{{url_backend}}"
+                  ],
+                  "path": [
+                    "platform",
+                    "devices",
+                    "blocked"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_sistema}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "url_backend",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "password",
+      "value": "Portero2026!"
+    },
+    {
+      "key": "device_id",
+      "value": "0d6f6b0e-3c1b-4a5e-9f2d-6a1c2b3d4e5f"
+    },
+    {
+      "key": "token_residente",
+      "value": ""
+    },
+    {
+      "key": "token_admin",
+      "value": ""
+    },
+    {
+      "key": "token_sistema",
+      "value": ""
+    },
+    {
+      "key": "qr_token",
+      "value": ""
+    },
+    {
+      "key": "visitor_token",
+      "value": ""
+    },
+    {
+      "key": "pass_id",
+      "value": ""
+    },
+    {
+      "key": "visit_id",
+      "value": ""
+    },
+    {
+      "key": "visit_device",
+      "value": ""
+    },
+    {
+      "key": "report_id",
+      "value": ""
+    },
+    {
+      "key": "pass_from",
+      "value": ""
+    },
+    {
+      "key": "pass_to",
+      "value": ""
+    }
+  ]
+}

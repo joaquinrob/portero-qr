@@ -7,7 +7,7 @@ const NAV = [
   { href: '/plataforma', label: 'Métricas de uso' },
   { href: '/plataforma/edificios', label: 'Edificios' },
   { href: '/plataforma/usuarios', label: 'Usuarios y perfiles' },
-  // Owen: /plataforma/reportes (bloqueos y reportes de abuso, módulo 08)
+  { href: '/plataforma/reportes', label: 'Reportes y bloqueos' },
 ];
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {

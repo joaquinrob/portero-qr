@@ -1,4 +1,5 @@
-// Cliente HTTP de la web. Agrega el JWT guardado y traduce los errores de Nest a mensajes legibles.
+// Cliente HTTP de la web. Agrega el JWT guardado, desenvuelve `{ msg, code, data }`
+// y traduce los errores a mensajes legibles.
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? '';
 const TOKEN_KEY = 'portero.token';
@@ -7,6 +8,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Motivo legible por código que agregan algunos errores (ej. `FUERA_DE_RADIO`). */
+    public reason?: string,
   ) {
     super(message);
   }
@@ -45,13 +48,35 @@ export async function api<T = unknown>(
   });
 
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
+  const body = await res.json().catch(() => null);
 
-  if (!res.ok) {
-    const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join('. ') : raw || 'Ocurrió un error inesperado';
-    if (res.status === 401 && token) setToken(null);
-    throw new ApiError(message, res.status);
-  }
-  return data as T;
+  if (!res.ok) throw toApiError(res.status, body, token);
+  return (body && typeof body === 'object' && 'data' in body ? body.data : body) as T;
+}
+
+/** Baja un archivo de la API (exportaciones PDF/XLSX) y lo guarda con el nombre que manda el servidor. */
+export async function download(path: string, fallbackName: string) {
+  const token = getToken();
+  const res = await fetch(`${BASE}/api${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw toApiError(res.status, await res.json().catch(() => null), token);
+
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function toApiError(status: number, body: { msg?: unknown; message?: unknown; reason?: unknown } | null, token: string | null) {
+  const raw = body?.msg ?? body?.message;
+  const message = Array.isArray(raw) ? raw.join('. ') : typeof raw === 'string' && raw ? raw : 'Ocurrió un error inesperado';
+  if (status === 401 && token) setToken(null);
+  return new ApiError(message, status, typeof body?.reason === 'string' ? body.reason : undefined);
 }

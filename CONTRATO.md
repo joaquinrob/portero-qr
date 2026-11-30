@@ -36,7 +36,8 @@ docker-compose.prod.yml   VPS (Caddy con HTTPS, api, web, postgres, respaldo dia
 - Tokens de invitación y recuperación: 32 bytes aleatorios en base64url; en la base se guarda solo el **sha256**.
   Invitación vence a los 7 días, recuperación a los 60 minutos.
 - **Visitante**: `POST /api/public/validate` devuelve un `visitorToken` (JWT, 15 min) con payload
-  `{ sub: deviceId, kind: "visitor", buildingId }`. Se usa en los endpoints `/public/*` y en Socket.IO.
+  `{ sub: deviceId, kind: "visitor", buildingId, lat, lng, dist }`. Se usa en los endpoints `/public/*` y en Socket.IO.
+  `lat`, `lng` y `dist` (metros a la entrada) son la ubicación validada: el gateway la guarda en cada `Visit`.
 
 En la API los guards son **globales**: toda ruta exige login salvo que tenga `@Public()`.
 
@@ -55,13 +56,28 @@ Todo vive en `apps/api/src/auth/decorators.ts`. Para el edificio del usuario usa
 El guard relee el usuario de la base en cada request: una cuenta desactivada o de un edificio
 dado de baja queda afuera al instante.
 
-Para crear un visitorToken (Módulo 02): `jwt.signAsync({ sub: deviceId, kind: 'visitor', buildingId }, { expiresIn: '15m' })`
-con el `JwtService` global.
+El visitorToken lo emite `PorteroService.validate()` en `apps/api/src/portero/` (Módulo 02).
 
 ## 4. Formato de respuestas y errores
 
-- Éxito: el objeto o la lista directamente (sin envolver). Listas paginadas: `{ items, total, page, pageSize }`.
-- Error (Nest por defecto): `{ statusCode, message, error }`. `message` en español, apto para mostrar.
+Todas las respuestas HTTP tienen la misma forma (`HttpResponseInterceptor` y `HttpExceptionFilter`,
+globales en `apps/api/src/common/`, registrados en `main.ts`). Los controladores devuelven el objeto
+directamente; el envoltorio lo agrega el interceptor.
+
+```jsonc
+// 2xx
+{ "msg": "Ok", "code": 200, "data": { /* objeto o lista */ } }
+// 4xx / 5xx
+{ "msg": "Mensaje en español, apto para mostrar", "code": 403, "error": "Forbidden", "data": null }
+```
+
+- Listas paginadas: `data` = `{ items, total, page, pageSize }`. Los listados del Módulo 02/04/05/06/08 aceptan
+  `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` (`ListQuery` en `apps/api/src/common/pagination.ts`, `limit` máx. 100).
+- Los errores de validación (`class-validator`) llegan unidos en `msg`. Un 500 nunca expone el detalle.
+- Algunos errores agregan campos al lado de `msg`, por ejemplo `reason` en `POST /public/validate`.
+- Las exportaciones (`/export?format=xlsx|pdf`) devuelven el archivo, sin envoltorio (`StreamableFile`).
+- Socket.IO no cambia: sus acks siguen siendo `{ ok }` / `{ error }`.
+- Web: `api()` de `apps/web/src/lib/api.ts` ya devuelve `data` y tira `ApiError(msg, status, reason)`.
 - Validación con `class-validator` en DTOs (`ValidationPipe` global con `whitelist: true`).
 
 ## 5. Token del cartel QR (Módulo 07, lo usa el Módulo 02)
@@ -142,30 +158,66 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 ### Portero · Módulo 02 (O) — visitante
 | Método | Ruta | Cuerpo → Respuesta |
 | --- | --- | --- |
-| GET | `/public/qr/:token` | → `{ building: { id, name, address, radiusMeters } }` |
-| POST | `/public/validate` | `{ token, deviceId, latitude, longitude }` → `{ visitorToken, building }` o 403 con motivo (`FUERA_DE_RADIO`, `DISPOSITIVO_BLOQUEADO`, `LIMITE_DE_LLAMADAS`, `QR_INVALIDO`) |
-| GET | `/public/units?q=` | `visitorToken` → `[{ id, label, displayText, dnd }]` (nunca teléfonos ni emails) |
+| GET | `/public/qr/:token` | público → `{ building: { id, name, address, radiusMeters } }` o 403 `QR_INVALIDO` |
+| POST | `/public/validate` | público, `{ token, deviceId (uuid v4), latitude, longitude }` → `{ visitorToken, building: { …, distanceMeters } }` o 403 con `reason`: `QR_INVALIDO`, `DISPOSITIVO_BLOQUEADO`, `FUERA_DE_RADIO` (agrega `distanceMeters` y `radiusMeters`), `LIMITE_DE_LLAMADAS`. 503 si el edificio no tiene ubicación |
+| GET | `/public/units?q=` | `visitorToken` → `[{ id, label, displayText, dnd, hasResidents }]` ordenadas por piso. La búsqueda solo mira lo visible (piso, número, nombre o alias elegido), sin tildes ni "°". Nunca teléfonos ni emails |
 | POST | `/public/messages` | `visitorToken`, `{ unitId, visitId?, text }` → `Message` (`LEFT_MESSAGE`). **Implementado por JM** en `apps/api/src/calls/` porque dispara `message:left` y el push. Con `visitId`: la visita tiene que ser de ese dispositivo y unidad, ya terminada, y un solo mensaje por visita. Sin `visitId`: máximo 3 por unidad cada 10 min. Texto hasta 500 caracteres |
+| GET | `/public/guest-passes/:code` | `visitorToken` → `{ guestName, unitLabel, validFrom, validTo, status, usable }` (pase del mismo edificio) |
+| POST | `/public/guest-passes/:code/use` | `visitorToken` → `{ guestName, unitLabel, usedAt }`. Marca el pase como usado y manda push `guest` a la unidad |
 
-### Mi unidad · Invitados · Historial · Módulos 04/05/06 (O) — perfil `RESIDENT`
-| Método | Ruta |
-| --- | --- |
-| GET / PATCH | `/me/unit` (`displayMode`, `displayName`, `alias`, `dndEnabled`, `dndStart`, `dndEnd`) |
-| GET / POST / DELETE | `/me/unit/members` (convivientes; POST invita por correo usando `InvitationsService`) |
-| GET / POST / DELETE | `/me/guest-passes` |
-| GET | `/public/guest-passes/:code` |
-| GET | `/me/visits?status=` · `/me/messages` · PATCH `/me/messages/:id/read` |
-| GET | `/admin/visits?from=&to=&unitId=` (perfil `BUILDING_ADMIN`) |
+Orden de validación: QR → bloqueo → distancia → límite por hora. Web: `/q/[token]` (`components/portero/`).
+
+### Mi unidad · Módulo 04 (O) — perfil `RESIDENT`
+`?unitId=` es opcional en todas: solo hace falta si el residente vive en más de una unidad (por defecto, la primera).
+
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/me/unit` | → `{ id, label, displayMode, displayName, alias, displayText, dndEnabled, dndStart, dndEnd, dndActive, myRole, building }` |
+| PATCH | `/me/unit` | `{ displayMode?, displayName?, alias?, dndEnabled?, dndStart?, dndEnd? }` (horas `HH:mm` de Argentina; las dos vacías = todo el día; si inicio > fin cruza la medianoche) |
+| GET | `/me/unit/members` | → `{ unitId, canManage, members[], invitations[] }` |
+| POST | `/me/unit/members` | solo titular, `{ email, name }` → invitación `CONVIVIENTE` con `InvitationsService` |
+| DELETE | `/me/unit/members/:userId` | solo titular, solo convivientes (reusa `UnitsService.removeMember`) |
+| DELETE | `/me/unit/invitations/:id` | solo titular, anula una invitación pendiente de la unidad |
+
+### Invitados · Módulo 05 (O) — perfil `RESIDENT` · entidad `GuestPass`
+| Método | Ruta | Cuerpo → Respuesta |
+| --- | --- | --- |
+| GET | `/me/guest-passes?page&limit&sortBy&order&q&status&unitId` | paginado. `sortBy`: `createdAt`, `validFrom` (defecto), `validTo`, `guestName`, `code`. `status`: `ACTIVE`, `UPCOMING`, `EXPIRED`, `USED`, `REVOKED`. `q` busca por invitado o código |
+| GET | `/me/guest-passes/export?format=xlsx\|pdf` | mismo filtro que el listado → archivo |
+| GET | `/me/guest-passes/:id` | → pase con `unitLabel`, `status`, `createdBy` |
+| POST | `/me/guest-passes` | `{ guestName, validFrom, validTo, unitId? }` → pase con código de 6 caracteres (sin 0/O/1/I/L). Máx. 31 días, hasta 3 meses antes |
+| PATCH | `/me/guest-passes/:id` | `{ guestName?, validFrom?, validTo? }` (no si está usado o anulado) |
+| DELETE | `/me/guest-passes/:id` | baja lógica: queda `REVOKED` (`revokedAt`) |
+
+Un pase se usa una sola vez dentro de su horario. Lo ven todos los residentes de la unidad.
+
+### Historial · Módulo 06 (O)
+| Método | Ruta | Perfil |
+| --- | --- | --- |
+| GET | `/me/visits?page&limit&sortBy&order&status&type&from&to&q&unitId` | `RESIDENT` · `sortBy`: `startedAt`, `status`, `type`, `distanceMeters`. Cada visita trae `messages`, `answeredBy` y `reported`. Sin `deviceId` ni coordenadas |
+| GET | `/me/messages?page&limit&unread&q&unitId` | `RESIDENT` · mensajes dejados (`LEFT_MESSAGE`) + `unreadCount` |
+| PATCH | `/me/messages/:id/read` | `RESIDENT` |
+| GET | `/admin/visits?page&limit&sortBy&order&status&type&from&to&unitId&deviceId&q` | `BUILDING_ADMIN` · con `deviceId`, `distanceMeters`, `reports` y `deviceBlocked` |
+| GET | `/admin/visits/export?format=xlsx\|pdf` | `BUILDING_ADMIN` · mismos filtros → archivo |
+| GET | `/admin/visits/:id` | `BUILDING_ADMIN` · ficha con mensajes, aperturas, reportes, dispositivo, `deviceVisits` y `deviceBlock` |
+
+`from` (incluido) y `to` (excluido) en ISO 8601.
 
 ### Seguridad · Módulo 08 (O)
 | Método | Ruta | Perfil |
 | --- | --- | --- |
-| GET | `/admin/devices/blocked` | `BUILDING_ADMIN` |
-| POST | `/admin/devices/:deviceId/block` `{ reason, expiresAt? }` | `BUILDING_ADMIN` |
-| DELETE | `/admin/devices/:deviceId/block` | `BUILDING_ADMIN` |
-| PATCH | `/admin/building/limits` `{ callLimitPerHour }` | `BUILDING_ADMIN` |
-| POST | `/reports` `{ visitId, reason }` | `RESIDENT` |
-| GET / PATCH | `/platform/reports` · `/platform/reports/:id` `{ status }` | `SYSTEM_ADMIN` |
+| GET | `/admin/devices/blocked` | `BUILDING_ADMIN` → bloqueos vigentes con `visits` |
+| POST | `/admin/devices/:deviceId/block` `{ reason, expiresAt? }` | `BUILDING_ADMIN` · el dispositivo tiene que haber llamado al edificio; si ya estaba bloqueado se actualiza |
+| DELETE | `/admin/devices/:deviceId/block` | `BUILDING_ADMIN` · levanta el bloqueo (`liftedAt`) |
+| PATCH | `/admin/building/limits` `{ callLimitPerHour }` (1–60) | `BUILDING_ADMIN` |
+| POST | `/reports` `{ visitId, reason }` | `RESIDENT` · visita de su unidad, uno abierto por visita |
+| GET | `/platform/reports?page&limit&sortBy&order&status&buildingId&q` | `SYSTEM_ADMIN` · con `visit.unitLabel`, `deviceBlocked`, `deviceReports` |
+| PATCH | `/platform/reports/:id` `{ status }` | `SYSTEM_ADMIN` · `REVIEWED`, `DISMISSED` u `OPEN` (reabrir) |
+| GET | `/platform/devices/blocked?page&limit&sortBy&order&buildingId&q` | `SYSTEM_ADMIN` · bloqueos vigentes de todos los edificios |
+
+`AccessPolicyService` (global, `apps/api/src/security/`) concentra las reglas: bloqueo vigente, `callLimitPerHour`
+por dispositivo y edificio en la última hora, y "no molestar" de la unidad (`isDndActive` en `security/dnd.ts`).
+Lo usan `POST /public/validate` y `call:start`.
 
 ### Llamadas · Módulo 03 (JM)
 | Método | Ruta | Perfil |
@@ -211,6 +263,10 @@ El Módulo 04 lo usa para sumar convivientes con `role: RESIDENT, memberRole: CO
 
 Si nadie atiende en **30 s**, el server marca la visita `MISSED` y emite `call:ended`.
 
+`call:start` también aplica `AccessPolicyService.checkCall()` (Módulo 08): con el dispositivo bloqueado, el límite por
+hora superado o la unidad en "no molestar", el ack es `{ error }` con el motivo. La visita guarda `latitude`,
+`longitude` y `distanceMeters` del visitorToken.
+
 WebRTC: el visitante manda la oferta cuando recibe `call:accepted`; el residente arma su conexión antes de `call:accept`.
 `webrtc:*` solo se reenvía entre el visitante y quien atendió, y solo con la llamada atendida.
 Si cualquiera de los dos se desconecta, la llamada termina. Cortar una llamada atendida la deja `ANSWERED` con `endedAt`;
@@ -228,7 +284,8 @@ y responder con mensajes rápidos). `text` acompaña a cualquier tipo y se guard
 - El service worker es `apps/web/public/sw.js` (scope `/`). **Es uno solo por sitio**: si alguien agrega caché offline
   para la PWA, va en ese mismo archivo.
 - Payloads: `{ kind: 'call', visitId, unitLabel, type, text?, url }` · `{ kind: 'call-ended', visitId, status }`
-  (reemplaza o cierra el aviso) · `{ kind: 'message', messageId, unitLabel, text, url }`.
+  (reemplaza o cierra el aviso) · `{ kind: 'message', messageId, unitLabel, text, url }` ·
+  `{ kind: 'guest', passId, guestName, unitLabel, url }` (un invitado usó su pase, Módulo 05).
 - Web: `enablePush()` / `disablePush()` / `getPushStatus()` en `apps/web/src/lib/calls/push.ts`. El aviso para activarlas
   (`PushPrompt`) ya está en el layout de `/residente`.
 
@@ -286,7 +343,8 @@ Web (`apps/web/.env.local`, ver `apps/web/sample.env`): `NEXT_PUBLIC_API_URL` (v
 
 Ver `apps/api/prisma/seed.ts`. Crea un administrador del sistema, un edificio de ejemplo en Bahía Blanca
 con su administración, unidades de PB a 3° (A y B), dos residentes y visitas de ejemplo de los últimos
-14 días. Las contraseñas de prueba están en ese archivo.
+14 días. También pases de invitado con códigos fijos, mensajes dejados, "no molestar" en el 2° B, un
+dispositivo bloqueado y un reporte de abuso. Las contraseñas y los códigos de prueba están en ese archivo.
 
 ## 12. Web: piezas compartidas
 
@@ -295,5 +353,13 @@ con su administración, unidades de PB a 3° (A y B), dos residentes y visitas d
 - `useApi<T>(path)` en `apps/web/src/lib/useApi.ts`: GET con `data`, `error`, `reload`.
 - `Shell`, `PageHead`, `Modal` en `apps/web/src/components/Shell.tsx`; estilos en `globals.css`
   (`.card`, `.btn primary`, `.stack`, `.row`, `.badge ok|warn|danger`, tablas).
-- Rutas ya tomadas: `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion/[token]`, `/admin/*`, `/plataforma/*`.
-  `/residente` es un inicio provisorio para que Owen lo complete. El portero del visitante va en `/q/[token]`.
+- Listados: `useListQuery()` (`lib/useListQuery.ts`) arma `?page&limit&sortBy&order&q` + filtros; `SortTh`, `Pager`,
+  `ExportButtons` y `Tabs` en `components/ListControls.tsx`. `download(path, nombre)` en `lib/api.ts` baja archivos con el token.
+- Rutas: `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion/[token]`, `/admin/*`, `/plataforma/*`,
+  `/residente` (inicio, `/unidad`, `/invitados`, `/invitados/[id]`, `/historial`) y `/q/[token]` (portero del visitante).
+- PWA: `app/manifest.ts` + íconos en `public/icons/`. El service worker sigue siendo solo `public/sw.js`.
+
+## 13. Calidad
+
+- `pnpm lint` (ESLint en `apps/api` y `apps/web`), `pnpm typecheck` y `pnpm test` (jest en la API, archivos `*.spec.ts`).
+- Correr los tres antes de abrir un PR a `dev`.

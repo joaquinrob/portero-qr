@@ -10,7 +10,8 @@ const NAV = [
   { href: '/admin/cartel', label: 'Cartel QR' },
   { href: '/admin/cerradura', label: 'Cerradura' },
   { href: '/admin/comunicados', label: 'Comunicados' },
-  // Owen: /admin/historial y /admin/seguridad (módulos 06 y 08)
+  { href: '/admin/historial', label: 'Historial de visitas' },
+  { href: '/admin/seguridad', label: 'Seguridad' },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
