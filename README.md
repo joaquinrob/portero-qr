@@ -23,7 +23,7 @@ Requisitos: Node 20+, pnpm 10 y Docker Desktop.
 ```sh
 pnpm install
 docker compose up -d                      # Postgres, Mailpit y Mosquitto
-cp apps/api/.env.example apps/api/.env    # y completar JWT_SECRET / QR_SECRET
+cp apps/api/sample.env apps/api/.env      # y completar JWT_SECRET / QR_SECRET
 pnpm --filter api db:migrate              # crea las tablas
 pnpm --filter api db:seed                 # datos de prueba
 pnpm dev                                  # API en :4000 y web en :3000
@@ -31,13 +31,38 @@ pnpm dev                                  # API en :4000 y web en :3000
 
 - Web: http://localhost:3000 · API: http://localhost:4000/api/health
 - Correos de prueba (invitaciones, recuperación): http://localhost:8025
-- Usuarios de prueba: ver el encabezado de `apps/api/prisma/seed.ts`
+- Variables: `apps/api/sample.env` (API) y `apps/web/sample.env` (web, opcional en desarrollo)
+- El captcha de desarrollo usa las claves de prueba de Google: aparece la casilla y cualquier respuesta vale.
+
+### Usuarios de prueba
+
+Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`Portero2026!`**.
+
+| Usuario | Perfil | Qué puede hacer |
+| --- | --- | --- |
+| `admin@portero.local` | Administrador del sistema | Edificios, usuarios y métricas de la plataforma (`/plataforma`) |
+| `administracion@portero.local` | Administración del Edificio Alsina | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
+| `residente1@portero.local` | Residente, titular del 1° A (Lucía Fernández) | Atiende llamadas y abre la puerta (`/residente`) |
+| `residente2@portero.local` | Residente, titular del 2° B (Martín Gómez, alias "Familia G.") | Igual que el anterior |
+
+El seed también carga las unidades de PB a 3° (A y B) y visitas de ejemplo de los últimos 14 días.
+Para producción hay otros datos iniciales: ver [`DEPLOY.md`](DEPLOY.md#4-levantar).
+
+### Probar la API con Postman
+
+Importar [`docs/postman/portero-qr.postman_collection.json`](docs/postman/portero-qr.postman_collection.json).
+La petición **Ingresar** guarda el token solo y el resto lo usa. Más detalle en [`docs/postman/README.md`](docs/postman/README.md).
 
 ## Ramas
 
 - `main`: lo que se presenta. Solo recibe merges desde `dev`.
 - `dev`: integración. Cada noche se unen acá las ramas personales y se prueba.
 - `feature/<apellido>`: rama de trabajo de cada integrante, sale de `dev`.
+
+## Documentación
+
+- [`CONTRATO.md`](CONTRATO.md): endpoints, eventos y modelo de datos.
+- [`docs/diagrama-er.png`](docs/diagrama-er.png) / [`.pdf`](docs/diagrama-er.pdf): diagrama entidad-relación.
 
 ## Deploy
 

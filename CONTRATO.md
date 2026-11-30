@@ -83,24 +83,31 @@ Leyenda de dueño: **J** = Joaquín, **JM** = Juan Manuel, **O** = Owen.
 ### Acceso · Módulo 01 (J)
 | Método | Ruta | Perfil | Cuerpo → Respuesta |
 | --- | --- | --- | --- |
-| POST | `/auth/login` | público | `{ email, password }` → `{ accessToken, user }` |
+| GET | `/auth/captcha` | público | → `{ enabled, siteKey }` (clave pública de reCAPTCHA para la web) |
+| POST | `/auth/login` | público + captcha | `{ email, password, captchaToken }` → `{ accessToken, user }` |
 | GET | `/auth/me` | logueado | → `user` (+ `building`, `units`) |
 | POST | `/auth/change-password` | logueado | `{ currentPassword, newPassword }` → `{ ok }` |
-| POST | `/auth/forgot-password` | público | `{ email }` → `{ ok }` (siempre ok, no revela si existe) |
+| POST | `/auth/forgot-password` | público + captcha | `{ email, captchaToken }` → `{ ok }` (siempre ok, no revela si existe) |
 | POST | `/auth/reset-password` | público | `{ token, password }` → `{ ok }` |
 | GET | `/invitations/:token` | público | → `{ email, name, role, building, unit }` |
-| POST | `/invitations/:token/accept` | público | `{ password, name? }` → `{ accessToken, user }` |
+| POST | `/invitations/:token/accept` | público + captcha | `{ password, name?, captchaToken }` → `{ accessToken, user }` (es el registro) |
+
+**Captcha:** reCAPTCHA v2. Los endpoints marcados con *captcha* llevan `@UseGuards(RecaptchaGuard)` y el DTO extiende
+`CaptchaDto` (`apps/api/src/auth/`). En la web, `<Captcha onChange onReady />` de `components/Captcha.tsx`.
+En desarrollo se usan las claves de prueba de Google (aceptan cualquier token, por ejemplo `"postman"`).
 
 ### Edificio · Módulo 07 (J) — perfil `BUILDING_ADMIN` (sobre su propio edificio)
 | Método | Ruta | Cuerpo → Respuesta |
 | --- | --- | --- |
 | GET | `/admin/building` | → `Building` con contadores |
+| GET | `/admin/building/calls?days=7\|30\|90` | → `{ days, totals: { total, answered, missed }, daily: [{ day, total, answered, missed }] }` |
 | PATCH | `/admin/building` | `{ name?, address? }` |
 | PATCH | `/admin/building/location` | `{ latitude, longitude, radiusMeters }` (radio 10–500 m) |
 | PATCH | `/admin/building/lock` | `{ lockType, lockOpenSeconds, mqttTopic? }` |
 | GET | `/admin/building/qr` | → `{ url, token, qrVersion, regeneratedAt, svg }` |
 | POST | `/admin/building/qr/regenerate` | → igual que GET, con versión nueva |
-| GET | `/admin/units?q=` | → `Unit[]` con miembros e invitaciones pendientes |
+| GET | `/admin/units?q=&page=1&limit=10` | → `{ items: Unit[], total, page, pageSize }` con miembros e invitaciones pendientes |
+| GET | `/admin/units/:id` | ficha: `Unit` + miembros, invitaciones, `stats` (total y últimos 30 días) y `recentVisits` (10) |
 | POST | `/admin/units` | `{ floor, number }` |
 | POST | `/admin/units/bulk` | `{ floors: string[], numbers: string[] }` → crea todas las combinaciones |
 | PATCH | `/admin/units/:id` | `{ floor?, number? }` |
@@ -255,7 +262,7 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 `MailService.send({ to, subject, html })` en `apps/api/src/mail/`. En desarrollo va a **Mailpit**
 (`http://localhost:8025` para ver los correos). Plantillas en `apps/api/src/mail/templates.ts`.
 
-## 10. Variables de entorno (`apps/api/.env`, ver `.env.example`)
+## 10. Variables de entorno (`apps/api/.env`, ver `sample.env`)
 
 | Variable | Ejemplo |
 | --- | --- |
@@ -270,8 +277,10 @@ coturn con `use-auth-secret`: la API da credenciales que vencen en 1 hora. En de
 | `TURN_URL` / `TURN_SECRET` | `turn:dominio:3478` (separar con comas) / secreto de coturn (`use-auth-secret`). Vacíos = solo STUN |
 | `STUN_URL` | opcional, por defecto `stun:stun.l.google.com:19302` |
 | `CORS_ORIGIN` | `http://localhost:3000` |
+| `RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET` | claves de reCAPTCHA v2 (en `sample.env` van las de prueba de Google). Secreto vacío = captcha apagado |
 
-Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa el rewrite `/api`).
+Web (`apps/web/.env.local`, ver `apps/web/sample.env`): `NEXT_PUBLIC_API_URL` (vacío = mismo dominio, usa el rewrite `/api`),
+`API_INTERNAL_URL` (adónde reenvía el rewrite) y `NEXT_PUBLIC_MQTT_WS_URL` (simulador de cerradura).
 
 ## 11. Usuarios de prueba (`pnpm --filter api db:seed`)
 
