@@ -14,8 +14,6 @@ UTN · Facultad Regional Bahía Blanca
 | Juan Manuel García Amado | Llamadas y apertura remota (módulo 03) |
 | Owen Braggi Bamberger Carrasco | Visitante, residente y seguridad (módulos 02, 04, 05, 06, 08) |
 
-Antes de pedirle código a la IA, pegale [`CONTRATO.md`](CONTRATO.md) y `apps/api/prisma/schema.prisma`.
-
 ## Correr en tu máquina
 
 Requisitos: Node 20+, pnpm 10 y Docker Desktop.
