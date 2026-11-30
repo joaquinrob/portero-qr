@@ -32,6 +32,12 @@ p { margin: 0 0 1rem; }
 .small { font-size: 0.85rem; }
 .eyebrow { color: var(--accent-strong); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.25rem; }
 .error { color: var(--danger); font-size: 0.9rem; }
+
+/* reCAPTCHA: la casilla mide 304 × 78 px; en pantallas angostas se achica para no desbordar */
+.captcha { display: grid; gap: 6px; min-height: 78px; }
+@media (max-width: 380px) {
+  .captcha > div { transform: scale(0.86); transform-origin: left top; height: 68px; }
+}
 .success { color: var(--ok); font-size: 0.9rem; }
 
 /* Layout */

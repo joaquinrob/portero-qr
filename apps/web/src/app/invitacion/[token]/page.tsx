@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { AuthCard } from '@/components/AuthCard';
+import { Captcha, CaptchaHandle } from '@/components/Captcha';
 import { PasswordFields, passwordError } from '@/components/PasswordFields';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -29,6 +30,9 @@ export default function AcceptInvitationPage() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const captcha = useRef<CaptchaHandle>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaOn, setCaptchaOn] = useState(true);
 
   useEffect(() => {
     api<InvitationPreview>(`/invitations/${token}`, { token: null })
@@ -46,17 +50,23 @@ export default function AcceptInvitationPage() {
       const invalid = passwordError(password, confirm);
       if (invalid) return setError(invalid);
     }
+    if (captchaOn && !captchaToken) return setError('Marcá la casilla "No soy un robot".');
     setError('');
     setSending(true);
     try {
       const { accessToken } = await api<{ accessToken: string }>(`/invitations/${token}/accept`, {
-        body: { password, name: invite.existingAccount ? undefined : name },
+        body: {
+          password,
+          name: invite.existingAccount ? undefined : name,
+          captchaToken: captchaToken ?? undefined,
+        },
         token: null,
       });
       router.replace(await signIn(accessToken));
     } catch (err) {
       setError((err as Error).message);
       setSending(false);
+      captcha.current?.reset();
     }
   }
 
@@ -114,6 +124,7 @@ export default function AcceptInvitationPage() {
           </>
         )}
 
+        <Captcha ref={captcha} onChange={setCaptchaToken} onReady={setCaptchaOn} />
         {error && <p className="error">{error}</p>}
         <button className="btn primary block" disabled={sending}>
           {sending ? 'Activando…' : 'Activar cuenta'}
