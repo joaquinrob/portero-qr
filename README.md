@@ -65,11 +65,10 @@ Los tests de pantalla usan el Edge instalado en Windows. En otro sistema:
 
 ## Probar la API
 
-- Colección de Postman: [`postman/portero-qr.postman_collection.json`](postman/portero-qr.postman_collection.json).
-  Importarla y correr primero la carpeta "00 · Sesiones de prueba", que guarda los tokens.
+- Colección de Postman: ver [Probar la API con Postman](#probar-la-api-con-postman).
 - Todas las respuestas tienen la forma `{ msg, code, data }` (ver `CONTRATO.md` §4).
 - Los listados aceptan `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` y los reportes se bajan con
-  `/export?format=xlsx|pdf`.
+  `/export?format=xlsx|pdf|csv`.
 
 ## Probar el portero en tu máquina
 

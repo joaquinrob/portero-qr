@@ -75,7 +75,7 @@ directamente; el envoltorio lo agrega el interceptor.
   `?page=1&limit=10&sortBy=campo&order=asc|desc&q=texto` (`ListQuery` en `apps/api/src/common/pagination.ts`, `limit` máx. 100).
 - Los errores de validación (`class-validator`) llegan unidos en `msg`. Un 500 nunca expone el detalle.
 - Algunos errores agregan campos al lado de `msg`, por ejemplo `reason` en `POST /public/validate`.
-- Las exportaciones (`/export?format=xlsx|pdf`) devuelven el archivo, sin envoltorio (`StreamableFile`).
+- Las exportaciones (`/export?format=xlsx|pdf|csv`) devuelven el archivo, sin envoltorio (`StreamableFile`).
 - Socket.IO no cambia: sus acks siguen siendo `{ ok }` / `{ error }`.
 - Web: `api()` de `apps/web/src/lib/api.ts` ya devuelve `data` y tira `ApiError(msg, status, reason)`.
 - Validación con `class-validator` en DTOs (`ValidationPipe` global con `whitelist: true`).
@@ -184,7 +184,7 @@ Orden de validación: QR → bloqueo → distancia → límite por hora. Web: `/
 | Método | Ruta | Cuerpo → Respuesta |
 | --- | --- | --- |
 | GET | `/me/guest-passes?page&limit&sortBy&order&q&status&unitId` | paginado. `sortBy`: `createdAt`, `validFrom` (defecto), `validTo`, `guestName`, `code`. `status`: `ACTIVE`, `UPCOMING`, `EXPIRED`, `USED`, `REVOKED`. `q` busca por invitado o código |
-| GET | `/me/guest-passes/export?format=xlsx\|pdf` | mismo filtro que el listado → archivo |
+| GET | `/me/guest-passes/export?format=xlsx\|pdf\|csv` | mismo filtro que el listado → archivo |
 | GET | `/me/guest-passes/:id` | → pase con `unitLabel`, `status`, `createdBy` |
 | POST | `/me/guest-passes` | `{ guestName, validFrom, validTo, unitId? }` → pase con código de 6 caracteres (sin 0/O/1/I/L). Máx. 31 días, hasta 3 meses antes |
 | PATCH | `/me/guest-passes/:id` | `{ guestName?, validFrom?, validTo? }` (no si está usado o anulado) |
@@ -199,7 +199,7 @@ Un pase se usa una sola vez dentro de su horario. Lo ven todos los residentes de
 | GET | `/me/messages?page&limit&unread&q&unitId` | `RESIDENT` · mensajes dejados (`LEFT_MESSAGE`) + `unreadCount` |
 | PATCH | `/me/messages/:id/read` | `RESIDENT` |
 | GET | `/admin/visits?page&limit&sortBy&order&status&type&from&to&unitId&deviceId&q` | `BUILDING_ADMIN` · con `deviceId`, `distanceMeters`, `reports` y `deviceBlocked` |
-| GET | `/admin/visits/export?format=xlsx\|pdf` | `BUILDING_ADMIN` · mismos filtros → archivo |
+| GET | `/admin/visits/export?format=xlsx\|pdf\|csv` | `BUILDING_ADMIN` · mismos filtros → archivo |
 | GET | `/admin/visits/:id` | `BUILDING_ADMIN` · ficha con mensajes, aperturas, reportes, dispositivo, `deviceVisits` y `deviceBlock` |
 
 `from` (incluido) y `to` (excluido) en ISO 8601.
