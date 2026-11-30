@@ -1,0 +1,102 @@
+# Deploy en Render (plan gratis) desde la rama main. Ver DEPLOY.md, "Render + Neon".
+# Render → New → Blueprint → elegir este repositorio. Las variables con `sync: false` las pide al crear.
+#
+# Los nombres de los servicios definen las URLs: https://portero-qr-g26-api.onrender.com y
+# https://portero-qr-g26-web.onrender.com. Si Render les agrega un sufijo porque el nombre está tomado,
+# corregir PUBLIC_WEB_URL, CORS_ORIGIN y NEXT_PUBLIC_API_URL con las URLs reales.
+
+services:
+  # ───────────── API (NestJS) ─────────────
+  - type: web
+    name: portero-qr-g26-api
+    runtime: docker
+    plan: free
+    region: virginia # misma región que la base de Neon (AWS us-east-1)
+    branch: main
+    autoDeployTrigger: commit # cada push a main se despliega solo
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL # cadena de conexión de Neon (sin pooling)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: QR_SECRET # si cambia, los carteles impresos dejan de valer
+        generateValue: true
+      - key: PUBLIC_WEB_URL
+        value: https://portero-qr-g26-web.onrender.com
+      - key: CORS_ORIGIN
+        value: https://portero-qr-g26-web.onrender.com
+      # reCAPTCHA v2 con el dominio de la web (https://www.google.com/recaptcha/admin)
+      - key: RECAPTCHA_SITE_KEY
+        sync: false
+      - key: RECAPTCHA_SECRET
+        sync: false
+      # Datos iniciales: administrador del sistema y edificio de demostración (nunca pisan datos)
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_NAME
+        value: Administrador del sistema
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_DEMO
+        value: "true"
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: DEMO_EMAIL_DOMAIN
+        value: demo.portero.local
+      # Correo (Resend por SMTP). Vacío = no se mandan correos y queda el aviso en el log.
+      - key: SMTP_HOST
+        value: smtp.resend.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        value: resend
+      - key: SMTP_PASS # API key de Resend (re_...)
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Apertura remota (opcional): broker MQTT en la nube, por ejemplo HiveMQ Cloud (mqtts://...:8883)
+      - key: MQTT_URL
+        sync: false
+      - key: MQTT_USERNAME
+        sync: false
+      - key: MQTT_PASSWORD
+        sync: false
+      # Web Push (opcional): npx web-push generate-vapid-keys
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@portero.local
+
+  # ───────────── Web (Next.js) ─────────────
+  - type: web
+    name: portero-qr-g26-web
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Se usan al construir la imagen: el navegador habla directo con la API (HTTP y Socket.IO)
+      - key: NEXT_PUBLIC_API_URL
+        value: https://portero-qr-g26-api.onrender.com
+      - key: API_INTERNAL_URL
+        value: https://portero-qr-g26-api.onrender.com
+      # Simulador de cerradura (opcional): WebSocket del broker, por ejemplo wss://xxxx.hivemq.cloud:8884/mqtt
+      - key: NEXT_PUBLIC_MQTT_WS_URL
+        sync: false
