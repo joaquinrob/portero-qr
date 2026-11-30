@@ -1,10 +1,18 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 const lower = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-export class LoginDto {
+/** Token del captcha. Lo valida RecaptchaGuard; acá solo se declara para que pase el whitelist. */
+export class CaptchaDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  captchaToken?: string;
+}
+
+export class LoginDto extends CaptchaDto {
   @Transform(lower)
   @IsEmail({}, { message: 'Ingresá un correo válido' })
   email: string;
@@ -24,7 +32,7 @@ export class ChangePasswordDto {
   newPassword: string;
 }
 
-export class ForgotPasswordDto {
+export class ForgotPasswordDto extends CaptchaDto {
   @Transform(lower)
   @IsEmail({}, { message: 'Ingresá un correo válido' })
   email: string;

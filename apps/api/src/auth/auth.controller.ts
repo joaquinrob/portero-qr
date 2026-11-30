@@ -1,17 +1,28 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { AuthUser, CurrentUser, Public } from './decorators';
 import { ChangePasswordDto, ForgotPasswordDto, LoginDto, ResetPasswordDto } from './dto';
 import { PasswordResetService } from './password-reset.service';
+import { RecaptchaGuard } from './recaptcha.guard';
+import { RecaptchaService } from './recaptcha.service';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly passwordReset: PasswordResetService,
+    private readonly recaptcha: RecaptchaService,
   ) {}
 
+  /** Clave pública del captcha para la web (así no hay que recompilar la web al cambiarla). */
   @Public()
+  @Get('captcha')
+  captcha() {
+    return this.recaptcha.publicConfig();
+  }
+
+  @Public()
+  @UseGuards(RecaptchaGuard)
   @Post('forgot-password')
   @HttpCode(200)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
@@ -26,6 +37,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(RecaptchaGuard)
   @Post('login')
   @HttpCode(200)
   login(@Body() dto: LoginDto) {
