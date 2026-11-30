@@ -1,11 +1,13 @@
 import { MemberRole } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
+import { ExportFormat } from '../common/export';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -98,4 +100,16 @@ export class UnitsQuery {
   @Min(1)
   @Max(100, { message: 'Se pueden pedir hasta 100 unidades por página' })
   limit = 10;
+}
+
+/** `GET /admin/units/export?format=xlsx|pdf|csv&q=` exporta todas las unidades que coinciden con la búsqueda. */
+export class ExportUnitsQuery {
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @IsIn(['xlsx', 'pdf', 'csv'], { message: 'El formato tiene que ser xlsx, pdf o csv' })
+  format: ExportFormat = 'xlsx';
 }
