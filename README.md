@@ -36,18 +36,32 @@ pnpm dev                                  # API en :4000 y web en :3000
 
 ### Usuarios de prueba
 
-Una vez dentro de la API en render, se pueden usar estos usuarios de prueba.
-Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`portero2026!`**.
+#### En tu máquina
+
+Los crea `pnpm --filter api db:seed`. Todos tienen la contraseña **`Portero2026!`**.
+
+| Usuario                        | Perfil                                                         | Qué puede hacer                                                                |
+| ------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `admin@portero.local`          | Administrador del sistema                                      | Edificios, usuarios y métricas de la plataforma (`/plataforma`)                |
+| `administracion@portero.local` | Administración del Edificio Alsina                             | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
+| `residente1@portero.local`     | Residente, titular del 1° A (Lucía Fernández)                  | Atiende llamadas y abre la puerta (`/residente`)                               |
+| `residente2@portero.local`     | Residente, titular del 2° B (Martín Gómez, alias "Familia G.") | Igual que el anterior                                                          |
+
+El seed también carga las unidades de PB a 3° (A y B) y visitas de ejemplo de los últimos 14 días.
+
+#### En la demo en línea
+
+En <https://portero-qr-g26-web.onrender.com/>. Todos tienen la contraseña **`portero2026!`** (en minúscula).
 
 | Usuario                             | Perfil                                                         | Qué puede hacer                                                                |
 | ----------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `admin@portero.local`               | Administrador del sistema                                      | Edificios, usuarios y métricas de la plataforma (`/plataforma`)                |
-| `administracion@demo.portero.local` | Administración del Edificio Alsina                             | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
+| `administracion@demo.portero.local` | Administración del Edificio de demostración                    | Unidades, residentes, ubicación, cartel QR, cerradura y comunicados (`/admin`) |
 | `residente1@demo.portero.local`     | Residente, titular del 1° A (Lucía Fernández)                  | Atiende llamadas y abre la puerta (`/residente`)                               |
 | `residente2@demo.portero.local`     | Residente, titular del 2° B (Martín Gómez, alias "Familia G.") | Igual que el anterior                                                          |
 
-El seed también carga las unidades de PB a 3° (A y B) y visitas de ejemplo de los últimos 14 días.
-Para producción hay otros datos iniciales: ver [`DEPLOY.md`](DEPLOY.md#4-levantar).
+Los crea la API al arrancar (`seed-initial`), junto con las unidades de PB a 4° (A, B y C) y un comunicado.
+Cómo se configuran: ver [`DEPLOY.md`](DEPLOY.md#a3-servicios-en-render).
 
 ### Probar la API con Postman
 

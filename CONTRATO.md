@@ -1,3 +1,5 @@
+# CONTRATO · Portero virtual con QR (Grupo 26)
+
 ## 1. Estructura del repo
 
 ```
